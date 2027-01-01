@@ -1,0 +1,229 @@
+'use client';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { modeKey } from '@/i18n';
+import { Director } from '@/scene/director';
+import type { Quality } from '@/scene/world';
+import { reducedMotion, usePrefs } from '@/store/prefs';
+import { directorHooks, getDirector, session, useSession } from '@/store/session';
+import { CourtInput } from './Court';
+import { Icon } from './Icon';
+import { useT } from './hooks';
+
+const DPR: Record<Quality, number> = { high: 2, medium: 1.5, low: 1 };
+const firstGuess = (): Quality => {
+  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8,
+    coarse = window.matchMedia('(pointer: coarse)').matches;
+  return mem <= 3 ? 'low' : coarse || mem <= 4 ? 'medium' : 'high';
+};
+export const hasWebGL = () => {
+  if (new URLSearchParams(window.location.search).has('nowebgl')) return false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+};
+/** Bridges React Three Fiber to the plain director. This is the only useFrame in the app. */
+function Engine() {
+  const { scene, gl, camera, size, setDpr } = useThree(),
+    dir = useRef<Director | null>(null),
+    theme = usePrefs((s) => s.theme),
+    quality = usePrefs((s) => s.quality),
+    slow = useRef({ t: 0, warm: 0 });
+  const auto = useRef<Quality>('high');
+  const apply = (q: Quality) => {
+    setDpr(Math.min(window.devicePixelRatio || 1, DPR[q]));
+    dir.current?.setQuality(q);
+  };
+  useEffect(() => {
+    auto.current = firstGuess();
+    const pref = usePrefs.getState().quality,
+      q = pref === 'auto' ? auto.current : pref;
+    setDpr(Math.min(window.devicePixelRatio || 1, DPR[q]));
+    const d = new Director(scene, camera as THREE.PerspectiveCamera, gl, { ...directorHooks, reduced: reducedMotion }, q);
+    dir.current = d;
+    d.resize(size.width, size.height);
+    d.world.setNight(usePrefs.getState().theme === 'night', true);
+    if (new URLSearchParams(window.location.search).has('debug'))
+      Object.assign(window, { khmerPlay: { director: d, session, store: useSession, prefs: usePrefs, gl } });
+    d.boot()
+      .then(async () => {
+        if (d.disposed) return;
+        session.attach(d);
+        const c = useSession.getState().cfg;
+        if (c) await session.open(c);
+        else await session.preview(useSession.getState().selected);
+        if (!d.disposed) useSession.setState({ stage: 'ready' });
+      })
+      .catch((e) => {
+        console.error(e);
+        if (!d.disposed) useSession.setState({ stage: 'error' });
+      });
+    const el = gl.domElement,
+      lost = (e: Event) => {
+        e.preventDefault();
+        session.pause();
+        useSession.setState({ stage: 'lost' });
+      },
+      back = () => {
+        d.world.restore();
+        useSession.setState({ stage: 'ready' });
+      };
+    el.addEventListener('webglcontextlost', lost);
+    el.addEventListener('webglcontextrestored', back);
+    return () => {
+      el.removeEventListener('webglcontextlost', lost);
+      el.removeEventListener('webglcontextrestored', back);
+      session.attach(null);
+      d.dispose();
+      dir.current = null;
+    };
+    // The director lives exactly as long as the canvas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    dir.current?.resize(size.width, size.height);
+  }, [size.width, size.height]);
+  useEffect(() => {
+    dir.current?.world.setNight(theme === 'night');
+  }, [theme]);
+  useEffect(() => {
+    if (dir.current)
+      apply(quality === 'auto' ? auto.current : quality); /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [quality]);
+  useFrame((_, dt) => {
+    const d = dir.current;
+    if (!d) return;
+    directorHooks.countdown(Math.min(dt, 0.1));
+    d.frame(dt);
+    if (quality !== 'auto' || !d.ready || document.hidden) return;
+    const s = slow.current;
+    s.warm += dt;
+    if (s.warm < 4) return;
+    s.t = d.stats.ms > 25 ? s.t + dt : Math.max(0, s.t - dt * 2);
+    if (s.t > 2.5 && auto.current !== 'low') {
+      auto.current = auto.current === 'high' ? 'medium' : 'low';
+      apply(auto.current);
+      s.t = s.warm = 0;
+    }
+  });
+  return null;
+}
+function Insets({ full }: { full: boolean }) {
+  const size = useRef<HTMLDivElement>(null),
+    scheme = useSession((s) => s.hud?.scheme),
+    status = useSession((s) => s.status),
+    rules = useSession((s) => s.overlay?.kind === 'rules'),
+    stage = useSession((s) => s.stage),
+    input = useSession((s) => s.input),
+    pads = usePrefs((s) => s.pads);
+  useEffect(() => {
+    const f = () => {
+      const w = window.innerWidth,
+        h = window.innerHeight,
+        d = getDirector();
+      if (!d) return;
+      const tall = h > w,
+        big = input === 'touch' || pads === 'always';
+      if (!full) return d.setInsets({ l: 0, r: 0, t: 0, b: 0 });
+      if (rules)
+        return d.setInsets(
+          tall && w <= 760
+            ? { l: 0, r: 0, t: 0, b: h * 0.62 }
+            : { l: 0, r: h <= 480 ? Math.min(440, w * 0.56) : Math.min(480, w), t: 0, b: 0 },
+        );
+      if (status === 'result')
+        return d.setInsets(
+          tall && w <= 760 ? { l: 0, r: 0, t: 0, b: h * 0.58 } : { l: 0, r: Math.min(460, w * 0.52), t: 0, b: 0 },
+        );
+      const lanes = scheme === 'beats' || scheme === 'clap';
+      if (h <= 480) return d.setInsets({ l: lanes ? 190 : 0, r: 0, t: 46, b: 14 });
+      d.setInsets({ l: lanes && w > 760 ? 260 : 0, r: 0, t: 104, b: lanes && w <= 760 ? 350 : big ? 190 : 120 });
+    };
+    f();
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, [full, rules, scheme, status, stage, input, pads]);
+  return <div ref={size} hidden />;
+}
+function Loading() {
+  return (
+    <div className="absolute inset-0 grid place-items-center bg-[#1b232c]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/brand/logo.webp"
+        alt="Khmer Play: New Year"
+        width={720}
+        height={685}
+        className="max-h-[78%] w-auto max-w-[78%] object-contain"
+        fetchPriority="high"
+      />
+    </div>
+  );
+}
+export default function Stage({ full }: { full: boolean }) {
+  const t = useT(),
+    stage = useSession((s) => s.stage),
+    screen = useSession((s) => s.screen),
+    selected = useSession((s) => s.selected),
+    [key, setKey] = useState(0),
+    [gl, setGl] = useState(hasWebGL);
+  useEffect(() => {
+    if (!gl) useSession.setState({ stage: 'nowebgl' });
+  }, [gl, key]);
+  const retry = () => {
+    useSession.setState({ stage: 'boot' });
+    setGl(hasWebGL());
+    setKey((k) => k + 1);
+  };
+  return (
+    <div className={`stage ${full ? 'full' : 'h-full'} ${screen === 'match' ? 'live' : ''}`}>
+      {gl && (
+        <Canvas
+          key={key}
+          shadows={{ type: THREE.PCFSoftShadowMap }}
+          camera={{ fov: 34, near: 0.15, far: 130, manual: true }}
+          gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
+          role="img"
+          aria-label={t('hub.live', { game: t(modeKey(selected, 'name')) })}
+        >
+          <Engine />
+        </Canvas>
+      )}
+      <Insets full={full} />
+      {screen === 'match' && <CourtInput />}
+      {stage === 'boot' && <Loading />}
+      {(stage === 'nowebgl' || stage === 'error' || stage === 'lost') && (
+        <div role="alert" className="absolute inset-0 z-40 grid place-items-center overflow-y-auto bg-[#1b232c] p-4">
+          <div className="max-w-md rounded-2xl border border-line bg-page p-5 text-fg">
+            <h2 className="text-xl font-semibold">
+              {t(stage === 'nowebgl' ? 'error.webgl' : stage === 'error' ? 'error.load' : 'error.lost')}
+            </h2>
+            {stage !== 'lost' && (
+              <>
+                <p className="mt-2">{t(stage === 'nowebgl' ? 'error.webglBody' : 'error.loadBody')}</p>
+                <p className="mt-2 text-soft">{t('error.readRules')}</p>
+              </>
+            )}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button className="btn btn-main" onClick={retry}>
+                {t('error.retry')}
+              </button>
+              <button
+                className="btn btn-line"
+                onClick={() => session.overlay({ kind: 'rules', mode: selected, variant: 'main' })}
+              >
+                <Icon n="book" size={20} />
+                {t('nav.howTo')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

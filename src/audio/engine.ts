@@ -1,0 +1,384 @@
+import type { GameEvent, GameModeId } from '@/games/core/types';
+
+type Opt = { at?: number; v?: number; pan?: number; rate?: number };
+/** Every sound is synthesised here. No samples, no songs. Nothing plays until a user gesture unlocks the context. */
+class AudioEngine {
+  ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private beatBus!: GainNode;
+  private noise!: AudioBuffer;
+  private muted = false;
+  private failed = false;
+  private voices = 0;
+  /** Returns false when the browser refuses audio; the game carries on with its visual cues. */
+  unlock(): boolean {
+    if (this.failed) return false;
+    if (!this.ctx) {
+      try {
+        const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!C) throw new Error('no audio');
+        const c = new C({ latencyHint: 'interactive' });
+        this.ctx = c;
+        const comp = c.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.ratio.value = 5;
+        this.master = c.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.8;
+        this.master.connect(comp).connect(c.destination);
+        this.beatBus = c.createGain();
+        this.beatBus.connect(this.master);
+        this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+        const d = this.noise.getChannelData(0);
+        let s = 1;
+        for (let i = 0; i < d.length; i++) {
+          s = (s * 16807) % 2147483647;
+          d[i] = (s / 2147483647) * 2 - 1;
+        }
+      } catch {
+        this.failed = true;
+        this.ctx = null;
+        return false;
+      }
+    }
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+    return true;
+  }
+  mute(m: boolean) {
+    this.muted = m;
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.015);
+  }
+  get now() {
+    return this.ctx && this.ctx.state === 'running' ? this.ctx.currentTime : null;
+  }
+  get latency() {
+    const c = this.ctx;
+    return c ? c.outputLatency || c.baseLatency || 0 : 0;
+  }
+  private out(o: Opt, bus?: AudioNode) {
+    const c = this.ctx!,
+      g = c.createGain();
+    g.gain.value = o.v ?? 1;
+    if (o.pan) {
+      const p = c.createStereoPanner();
+      p.pan.value = Math.max(-0.6, Math.min(0.6, o.pan));
+      g.connect(p).connect(bus ?? this.master);
+    } else g.connect(bus ?? this.master);
+    return g;
+  }
+  private ok() {
+    return !!this.ctx && this.ctx.state === 'running' && this.voices < 48;
+  }
+  private tone(f: number, f2: number, dur: number, v: number, type: OscillatorType, o: Opt, bus?: AudioNode) {
+    const c = this.ctx!,
+      t = o.at ?? c.currentTime,
+      n = c.createOscillator(),
+      g = c.createGain();
+    n.type = type;
+    n.frequency.setValueAtTime(f, t);
+    n.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    n.connect(g).connect(this.out(o, bus));
+    this.voices++;
+    n.onended = () => {
+      this.voices--;
+    };
+    n.start(t);
+    n.stop(t + dur + 0.02);
+  }
+  private hiss(
+    f: number,
+    q: number,
+    dur: number,
+    v: number,
+    o: Opt,
+    kind: BiquadFilterType = 'bandpass',
+    f2 = f,
+    attack = 0.004,
+    bus?: AudioNode,
+  ) {
+    const c = this.ctx!,
+      t = o.at ?? c.currentTime,
+      n = c.createBufferSource(),
+      b = c.createBiquadFilter(),
+      g = c.createGain();
+    n.buffer = this.noise;
+    n.loop = true;
+    b.type = kind;
+    b.frequency.setValueAtTime(f, t);
+    b.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    b.Q.value = q;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+    n.connect(b).connect(g).connect(this.out(o, bus));
+    this.voices++;
+    n.onended = () => {
+      this.voices--;
+    };
+    n.start(t, Math.random() * 0.8);
+    n.stop(t + dur + 0.02);
+  }
+  tap() {
+    if (this.ok()) {
+      this.tone(420, 300, 0.05, 0.1, 'sine', {});
+    }
+  }
+  cloth(o: Opt = {}) {
+    if (!this.ok()) return;
+    const t = this.ctx!.currentTime;
+    for (let i = 0; i < 5; i++) this.hiss(1500 - i * 130, 0.8, 0.07, 0.2 * (1 - i * 0.14), { ...o, at: t + i * 0.055 });
+  }
+  whoosh(o: Opt = {}) {
+    if (this.ok()) this.hiss(500, 0.9, 0.32, 0.3, o, 'bandpass', 1500, 0.07);
+  }
+  thump(o: Opt = {}) {
+    if (this.ok()) {
+      this.tone(150, 62, 0.16, 0.55, 'sine', o);
+      this.hiss(900, 0.7, 0.09, 0.28, o);
+    }
+  }
+  seed(o: Opt = {}) {
+    if (this.ok()) {
+      const r = o.rate ?? 1;
+      this.tone(2150 * r, 1900 * r, 0.045, 0.32, 'sine', o);
+      this.tone(3380 * r, 3100 * r, 0.025, 0.18, 'triangle', o);
+      this.hiss(3000, 2, 0.02, 0.22, o);
+    }
+  }
+  skip(o: Opt = {}) {
+    if (this.ok()) {
+      this.hiss(700, 1, 0.06, 0.24, o);
+      this.tone(310, 180, 0.05, 0.16, 'sine', o);
+    }
+  }
+  rope(o: Opt = {}) {
+    if (!this.ok()) return;
+    const t = this.ctx!.currentTime;
+    for (let i = 0; i < 4; i++) this.hiss(360 + i * 45, 9, 0.05, 0.42, { ...o, at: t + i * 0.022 });
+  }
+  shell(pitch = 0, o: Opt = {}, bus?: AudioNode) {
+    if (!this.ok()) return;
+    const r = 2 ** (pitch / 12);
+    this.tone(560 * r, 520 * r, 0.11, 0.42, 'sine', o, bus);
+    this.tone(1130 * r, 1050 * r, 0.06, 0.22, 'sine', o, bus);
+    this.tone(1740 * r, 1690 * r, 0.03, 0.12, 'triangle', o, bus);
+    this.hiss(1200 * r, 1.4, 0.03, 0.34, o, 'bandpass', 900, 0.002, bus);
+  }
+  drum(o: Opt = {}, bus?: AudioNode) {
+    if (this.ok()) {
+      this.tone(145, 58, 0.26, 0.6, 'sine', o, bus);
+      this.hiss(420, 0.8, 0.05, 0.16, o, 'lowpass', 200, 0.002, bus);
+    }
+  }
+  tick(o: Opt = {}, bus?: AudioNode) {
+    if (this.ok()) this.hiss(2600, 3, 0.03, 0.14, o, 'bandpass', 2400, 0.002, bus);
+  }
+  claps(n = 26, len = 1.1, o: Opt = {}) {
+    if (!this.ok()) return;
+    const t = this.ctx!.currentTime;
+    for (let i = 0; i < n; i++)
+      this.hiss(900 + Math.random() * 1100, 1.3, 0.035, 0.1 + Math.random() * 0.1, {
+        ...o,
+        at: t + Math.random() * len * (0.35 + 0.65 * Math.random()),
+        pan: Math.random() - 0.5,
+      });
+  }
+  step(o: Opt = {}) {
+    if (this.ok()) {
+      this.hiss(320, 0.8, 0.06, 0.2, o, 'lowpass', 160);
+    }
+  }
+  /** Short pentatonic pluck for results. Original figure. */
+  chime(win: boolean) {
+    if (!this.ok()) return;
+    const t = this.ctx!.currentTime,
+      n = win ? [0, 4, 7, 12, 9, 12] : [7, 4, 2, 0];
+    n.forEach((k, i) => {
+      const f = 392 * 2 ** (k / 12);
+      this.tone(f, f * 0.995, 0.42, 0.18, 'triangle', { at: t + i * 0.11 });
+      this.tone(f * 2.01, f * 2, 0.16, 0.06, 'sine', { at: t + i * 0.11 });
+    });
+  }
+
+  /* ---- beat scheduling on the audio clock ---- */
+  private scheduled = new Set<number>();
+  /** Queue beats a little ahead. `offset` is audio time minus simulation time. */
+  beats(simT: number, list: { t: number; strong: boolean; i: number }[]) {
+    const n = this.now;
+    if (n === null) return;
+    for (const b of list) {
+      const ahead = b.t - simT;
+      if (ahead < -0.01 || ahead > 0.14 || this.scheduled.has(b.i)) continue;
+      this.scheduled.add(b.i);
+      const at = n + Math.max(0, ahead);
+      if (b.strong) this.drum({ at, v: 0.55 }, this.beatBus);
+      else this.tick({ at, v: 0.9 }, this.beatBus);
+    }
+  }
+  /** Drop anything queued, for pause, hidden tabs and restarts. It is rebuilt from simulation time on resume. */
+  flush() {
+    this.scheduled.clear();
+    if (!this.ctx) return;
+    this.beatBus.disconnect();
+    this.beatBus = this.ctx.createGain();
+    this.beatBus.connect(this.master);
+  }
+
+  events(mode: GameModeId, ev: GameEvent[], quiet: number) {
+    if (!this.ok()) return;
+    const o = (e: GameEvent, v = 1): Opt => ({ v: v * quiet, pan: e.x === undefined ? 0 : e.x / 9 });
+    for (const e of ev)
+      switch (e.type) {
+        case 'grip':
+          this.hiss(1200, 1, 0.06, 0.1, { v: quiet });
+          break;
+        case 'launch':
+          if (mode === 'bos-angkunh') this.whoosh({ v: 0.5 * quiet });
+          else {
+            this.whoosh(o(e));
+            this.cloth(o(e, 0.8));
+          }
+          break;
+        case 'catch':
+          this.thump(o(e, 0.7));
+          this.cloth(o(e, 0.6));
+          this.claps(12, 0.7, { v: quiet });
+          break;
+        case 'tag':
+          this.thump(o(e));
+          this.claps(14, 0.8, { v: 0.9 * quiet });
+          break;
+        case 'bounce':
+          this.step(o(e, 1.2));
+          break;
+        case 'hands':
+          this.hiss(1800, 1, 0.05, 0.1, { v: quiet });
+          break;
+        case 'knock':
+          if (mode === 'bos-angkunh') this.seed({ ...o(e, 0.5 + (e.v ?? 0.5) * 0.6), rate: 0.92 + Math.random() * 0.16 });
+          else
+            this.shell(mode === 'kouh-traloak' ? [0, 2, 5, 3, 7, 5, -2][e.i ?? 0] : 0, {
+              v: (e.v ?? 1) * quiet,
+              pan: (e.i ?? 0) % 2 ? 0.25 : -0.25,
+            });
+          break;
+        case 'rivalKnock':
+          this.shell(-5, { v: 0.22 * quiet, pan: 0.5 });
+          break;
+        case 'wobble':
+        case 'stray':
+          this.hiss(260, 2, 0.07, 0.2, { v: quiet }, 'lowpass');
+          break;
+        case 'skip':
+          this.skip(o(e));
+          break;
+        case 'tip':
+          this.seed({ ...o(e, 0.6), rate: 0.7 });
+          break;
+        case 'clear':
+          if (mode === 'bos-angkunh') this.claps(24, 1, { v: quiet });
+          else {
+            this.tone(660, 660, 0.09, 0.14, 'triangle', { v: quiet });
+            if (e.flag) this.tone(990, 990, 0.12, 0.12, 'triangle', { at: this.ctx!.currentTime + 0.07, v: quiet });
+          }
+          break;
+        case 'pull':
+          this.rope({ v: (e.p ? 0.35 : 0.8) * quiet, pan: e.p ? 0.4 : -0.4 });
+          break;
+        case 'slip':
+        case 'stumble':
+          this.hiss(500, 0.8, 0.14, 0.24, { v: quiet }, 'bandpass', 250);
+          break;
+        case 'pulse':
+          if (e.flag !== false) this.drum({ v: 0.34 * quiet });
+          break;
+        case 'drum':
+          this.drum({ v: (e.v ?? 1) * quiet });
+          break;
+        case 'call':
+          this.drum({ v: 0.7 * quiet });
+          this.drum({ v: 0.8 * quiet, at: this.ctx!.currentTime + 0.5 });
+          this.drum({ v: 0.9 * quiet, at: this.ctx!.currentTime + 1.0 });
+          break;
+        case 'surge':
+        case 'botSurge':
+          this.claps(18, 0.9, { v: quiet });
+          this.drum({ v: quiet });
+          break;
+        case 'drop':
+          this.cloth({ v: 0.5 * quiet });
+          break;
+        case 'warn':
+          this.hiss(900, 4, 0.1, 0.08, { v: quiet });
+          break;
+        case 'notice':
+          this.tone(520, 880, 0.14, 0.22, 'triangle', { v: quiet });
+          break;
+        case 'step':
+          this.step({ v: quiet });
+          break;
+        case 'seat':
+        case 'reclaim':
+        case 'safe':
+        case 'win':
+        case 'finish':
+          this.claps(26, 1.1, { v: quiet });
+          break;
+        case 'tagged':
+        case 'tail':
+        case 'touch':
+          this.thump({ v: 0.6 * quiet });
+          break;
+        case 'telegraph':
+          this.hiss(600, 2, 0.2, 0.14, { v: quiet }, 'bandpass', 1100, 0.1);
+          break;
+        case 'dash':
+          this.whoosh({ v: 0.9 * quiet });
+          break;
+        case 'block':
+          this.hiss(1100, 1, 0.06, 0.12, { v: quiet });
+          break;
+        case 'blocked':
+          this.thump({ v: 0.9 * quiet });
+          this.claps(8, 0.4, { v: quiet });
+          break;
+        case 'whisper':
+          for (let i = 0; i < 4; i++) this.hiss(3200, 1.5, 0.12, 0.05, { v: quiet, at: this.ctx!.currentTime + 0.9 + i * 0.17 });
+          break;
+        case 'stepped':
+          for (let i = 0; i < 3; i++) this.step({ v: quiet, at: this.ctx!.currentTime + i * 0.25 });
+          break;
+        case 'match':
+          this.claps(24, 1, { v: quiet });
+          this.drum({ v: 0.8 * quiet });
+          break;
+        case 'nomatch':
+          this.drum({ v: 0.5 * quiet });
+          this.claps(10, 0.7, { v: quiet });
+          break;
+        case 'pose':
+          this.shell([7, 0, 4, -5][e.i ?? 0], { v: 0.5 * quiet });
+          break;
+        case 'decree':
+        case 'mult':
+          this.tone(523, 784, 0.16, 0.14, 'triangle', { v: quiet });
+          break;
+        case 'jump':
+          this.hiss(420, 0.9, 0.14, 0.2, { v: quiet }, 'bandpass', 900);
+          break;
+        case 'land':
+          this.step({ v: 1.3 * quiet });
+          break;
+        case 'tell':
+          this.hiss(1500, 3, 0.06, 0.14, { v: quiet });
+          break;
+        case 'tier':
+          this.drum({ v: quiet });
+          this.drum({ v: quiet, at: this.ctx!.currentTime + 0.18 });
+          break;
+      }
+  }
+}
+export const audio = new AudioEngine();

@@ -1,0 +1,438 @@
+import { BaseSim } from '../core/base';
+import { clamp, type Rng, rng, wrapAngle } from '../core/rng';
+import { type Cmd, type Handoff, type MatchConfig, STEP, type PlayerStats } from '../core/types';
+import { type Attack, RULES as R, attackPlan } from './rules';
+
+export interface Body {
+  x: number;
+  z: number;
+  yaw: number;
+  vx: number;
+  vz: number;
+}
+type HawkPhase = 'circle' | 'telegraph' | 'dash' | 'recover';
+export interface ChabState {
+  phase: 'intro' | 'play' | 'over';
+  pt: number;
+  time: number;
+  player: number;
+  hen: Body;
+  chain: Body[];
+  hawk: Body;
+  hawkPhase: HawkPhase;
+  hp: number;
+  dir: 1 | -1;
+  feint: boolean;
+  blockT: number;
+  cool: number;
+  blocks: number;
+  danger: number;
+  caught: boolean;
+  gapLine: boolean;
+}
+const body = (x: number, z: number, yaw: number): Body => ({ x, z, yaw, vx: 0, vz: 0 });
+
+export class ChabSim extends BaseSim<ChabState> {
+  private s!: ChabState;
+  private plan: Attack[] = [];
+  private ai = 0;
+  private axis = { x: 0, y: 0 };
+  private held = { l: false, r: false, u: false, d: false };
+  private bot!: Rng;
+  private runs: { time: number; blocks: number }[] = [];
+  private stats: PlayerStats[] = [];
+  private aim = { x: 0, z: 0 };
+  private blocked = false;
+  private botDelay = 0;
+  private seen: { x: number; z: number }[] = [];
+  private willBlock = true;
+  constructor(
+    c: MatchConfig,
+    private headless = false,
+  ) {
+    super(c);
+    this.init();
+  }
+  snapshot() {
+    return this.s;
+  }
+  protected init() {
+    this.plan = attackPlan(this.cfg.seed, this.cfg.difficulty);
+    this.stats = this.cfg.players.map(() => ({ blocks: 0, tenths: 0, pressed: 0 }));
+    this.runs = [];
+    this.hud.rounds = this.local ? 2 : 1;
+    this.hud.roundUnit = 'hud.turn';
+    if (!this.local && !this.headless && this.isBot(1)) {
+      const g = new ChabSim({ ...this.cfg, players: [{ ...this.cfg.players[1] }], botSeed: this.cfg.seed + 911 }, true);
+      for (let i = 0; i < 60 * 50 && !g.done; i++) g.fixedStep();
+      this.runs[1] = g.runs[0];
+      this.hud.target = { who: 1, score: Math.round(g.runs[0].time * 10) / 10, live: false };
+    }
+    this.begin(0);
+  }
+  private begin(player: number) {
+    this.bot = rng((this.cfg.botSeed ?? this.cfg.seed) + player, 'bot');
+    this.ai = 0;
+    this.axis = { x: 0, y: 0 };
+    this.held = { l: false, r: false, u: false, d: false };
+    this.botDelay = 0;
+    this.seen = [];
+    this.s = {
+      phase: 'intro',
+      pt: 0,
+      time: 0,
+      player,
+      hen: body(0, 0.9, 0),
+      chain: Array.from({ length: R.chicks }, (_, i) => body(0, 0.9 - R.space * (i + 1), 0)),
+      hawk: body(0, 3.5, Math.PI),
+      hawkPhase: 'circle',
+      hp: 0,
+      dir: 1,
+      feint: false,
+      blockT: -1,
+      cool: 0,
+      blocks: 0,
+      danger: 0,
+      caught: false,
+      gapLine: false,
+    };
+    Object.assign(this.hud, { turn: player, round: player + 1, scheme: 'stick', enabled: !this.isBot(player), time: R.time });
+    this.say('chab.cue');
+  }
+  protected onReady(h: Handoff) {
+    this.begin(h.to);
+  }
+  protected onInput(p: number, c: Cmd) {
+    const s = this.s,
+      H = this.held;
+    if (p !== s.player || this.isBot(p)) return;
+    if (c.t === 'axis') this.axis = { x: clamp(c.x, -1, 1), y: clamp(c.y, -1, 1) };
+    if (c.t === 'down' || c.t === 'up') {
+      const on = c.t === 'down';
+      if (c.k === 'left') H.l = on;
+      if (c.k === 'right') H.r = on;
+      if (c.k === 'up') H.u = on;
+      if (c.k === 'down') H.d = on;
+      if (c.k === 'act' && on) this.block();
+    }
+  }
+  private block() {
+    const s = this.s;
+    if (s.phase !== 'play' || s.cool > 0) return;
+    s.blockT = 0;
+    s.cool = R.cooldown;
+    this.stats[s.player].pressed++;
+    this.emit('block', { p: s.player });
+  }
+  private wish() {
+    if (this.isBot(this.s.player)) return this.botWish();
+    const H = this.held;
+    let x = this.axis.x + (H.r ? 1 : 0) - (H.l ? 1 : 0),
+      z = this.axis.y + (H.d ? 1 : 0) - (H.u ? 1 : 0);
+    const l = Math.hypot(x, z);
+    if (l > 1) {
+      x /= l;
+      z /= l;
+    }
+    return { x, z };
+  }
+  /** Stay on the line between attacker and tail; raise the arms shortly after a real commit. */
+  private botWish() {
+    const s = this.s,
+      d = this.cfg.difficulty,
+      t = s.chain[s.chain.length - 1],
+      k = { easy: 0.66, normal: 0.76, hard: 0.86 }[d];
+    this.seen.push({ x: s.hawk.x, z: s.hawk.z });
+    if (this.seen.length > { easy: 27, normal: 21, hard: 15 }[d]) this.seen.shift();
+    const hk = this.seen[0];
+    if (s.hawkPhase === 'dash') {
+      this.botDelay += STEP;
+      if (
+        this.willBlock &&
+        this.botDelay > { easy: 0.3, normal: 0.22, hard: 0.15 }[d] &&
+        s.cool <= 0 &&
+        Math.hypot(s.hawk.x - s.hen.x, s.hawk.z - s.hen.z) < 1.9
+      )
+        this.block();
+    } else {
+      this.botDelay = this.bot() * 0.1;
+      if (s.hawkPhase === 'telegraph' && s.hp <= STEP * 1.5)
+        this.willBlock = this.bot() < { easy: 0.62, normal: 0.78, hard: 0.9 }[d];
+    }
+    const gx = hk.x - t.x,
+      gz = hk.z - t.z,
+      l = Math.hypot(gx, gz) || 1,
+      reach = Math.min(l - 0.7, 1.9),
+      x = t.x + (gx / l) * reach - s.hen.x,
+      z = t.z + (gz / l) * reach - s.hen.z,
+      m = Math.hypot(x, z);
+    return m < 0.1 ? { x: 0, z: 0 } : { x: (x / Math.max(m, 0.5)) * k, z: (z / Math.max(m, 0.5)) * k };
+  }
+  protected step() {
+    const s = this.s;
+    s.pt += STEP;
+    if (s.phase === 'over') {
+      this.follow();
+      if (s.pt > 2.2) this.next();
+      return;
+    }
+    if (s.phase === 'intro') {
+      if (s.pt > 1.4) {
+        s.phase = 'play';
+        s.pt = 0;
+        this.emit('drum', { v: 0.8 });
+      }
+      return;
+    }
+    s.time += STEP;
+    this.hud.time = Math.max(0, R.time - s.time);
+    if (s.cool > 0) s.cool -= STEP;
+    if (s.blockT >= 0) {
+      s.blockT += STEP;
+      if (s.blockT > R.block + (this.cfg.assist && !this.isBot(s.player) ? 0.2 : 0)) s.blockT = -1;
+    }
+    const w = this.wish(),
+      h = s.hen,
+      sp = R.hen * (s.blockT >= 0 ? 0.35 : 1);
+    h.vx += clamp(w.x * sp - h.vx, -R.accel * STEP, R.accel * STEP);
+    h.vz += clamp(w.z * sp - h.vz, -R.accel * STEP, R.accel * STEP);
+    this.move(h, R.arena);
+    h.yaw += wrapAngle(Math.atan2(s.hawk.x - h.x, s.hawk.z - h.z) - h.yaw) * (1 - Math.exp(-9 * STEP));
+    this.follow();
+    this.hawk();
+    if (s.phase !== 'play') return;
+    const tail = s.chain[s.chain.length - 1];
+    s.danger = clamp(1 - (Math.hypot(s.hawk.x - tail.x, s.hawk.z - tail.z) - 0.6) / 2.6, 0, 1);
+    this.hud.meters = [{ k: 'chab.blockMeter', v: 1 - clamp(s.cool / R.cooldown, 0, 1), tone: s.cool > 0 ? 'info' : 'great' }];
+    this.hud.extra = { blocks: s.blocks };
+    if (s.time >= R.time) this.over(false);
+  }
+  private move(b: Body, lim: number) {
+    b.x += b.vx * STEP;
+    b.z += b.vz * STEP;
+    const r = Math.hypot(b.x, b.z);
+    if (r > lim) {
+      const nx = b.x / r,
+        nz = b.z / r,
+        o = b.vx * nx + b.vz * nz;
+      b.x = nx * lim;
+      b.z = nz * lim;
+      if (o > 0) {
+        b.vx -= nx * o;
+        b.vz -= nz * o;
+      }
+    }
+  }
+  /** Each follower holds the waist ahead: fixed spacing, limited bend, and no passing through another body. */
+  private follow() {
+    const s = this.s;
+    let px = s.hen.x,
+      pz = s.hen.z,
+      py = s.hen.yaw;
+    s.chain.forEach((c, i) => {
+      const ox = c.x,
+        oz = c.z;
+      let dx = c.x - px,
+        dz = c.z - pz,
+        l = Math.hypot(dx, dz) || 1e-3;
+      const back = py + Math.PI,
+        off = wrapAngle(Math.atan2(dx, dz) - back),
+        lim = i === 0 ? 1.25 : 0.72;
+      if (Math.abs(off) > lim) {
+        const a = back + Math.sign(off) * lim,
+          cur = back + off,
+          k = cur + wrapAngle(a - cur) * 0.22;
+        dx = Math.sin(k);
+        dz = Math.cos(k);
+        l = 1;
+      }
+      c.x = px + (dx / l) * R.space;
+      c.z = pz + (dz / l) * R.space;
+      for (let j = -1; j < i - 1; j++) {
+        const o = j < 0 ? s.hen : s.chain[j],
+          ex = c.x - o.x,
+          ez = c.z - o.z,
+          e = Math.hypot(ex, ez) || 1e-3;
+        if (e < 0.6) {
+          c.x += (ex / e) * (0.6 - e);
+          c.z += (ez / e) * (0.6 - e);
+        }
+      }
+      const r = Math.hypot(c.x, c.z);
+      if (r > R.arena + 0.9) {
+        c.x *= (R.arena + 0.9) / r;
+        c.z *= (R.arena + 0.9) / r;
+      }
+      c.vx = (c.x - ox) / STEP;
+      c.vz = (c.z - oz) / STEP;
+      c.yaw = Math.atan2(px - c.x, pz - c.z);
+      px = c.x;
+      pz = c.z;
+      py = c.yaw;
+    });
+  }
+  private hawk() {
+    const s = this.s,
+      k = s.hawk,
+      h = s.hen,
+      tail = s.chain[s.chain.length - 1],
+      a = this.plan[this.ai % this.plan.length];
+    s.hp += STEP;
+    const face = Math.atan2(tail.x - k.x, tail.z - k.z);
+    let tx = 0,
+      tz = 0,
+      sp = 2.5;
+    if (s.hawkPhase === 'circle') {
+      s.dir = a.dir;
+      const ang = Math.atan2(k.x - h.x, k.z - h.z) + a.dir * 0.75,
+        rr = R.circleR;
+      tx = h.x + Math.sin(ang) * rr - k.x;
+      tz = h.z + Math.cos(ang) * rr - k.z;
+      if (s.hp > a.wait) this.phase('telegraph');
+    } else if (s.hawkPhase === 'telegraph') {
+      sp = 0.5;
+      tx = -Math.sin(face);
+      tz = -Math.cos(face);
+      if (s.hp === STEP) {
+        s.feint = a.feint;
+        this.emit('telegraph', { i: a.dir, flag: a.feint });
+        this.say('chab.watch');
+      }
+      if (s.hp > R.telegraph * (a.feint ? 0.8 : 1)) {
+        if (a.feint) {
+          s.dir = -a.dir as 1 | -1;
+          this.emit('feint');
+          this.phase('recover');
+        } else {
+          const side = face + a.dir * 0.5;
+          this.aim = { x: k.x + Math.sin(side), z: k.z + Math.cos(side) };
+          this.blocked = false;
+          this.phase('dash');
+          this.emit('dash', { p: 1 });
+        }
+      }
+    } else if (s.hawkPhase === 'dash') {
+      sp = a.speed;
+      const swing = clamp(s.hp / (a.dash * 0.5), 0, 1),
+        yaw = face + a.dir * 0.95 * (1 - swing);
+      tx = Math.sin(yaw);
+      tz = Math.cos(yaw);
+      if (s.hp > a.dash + 0.3) this.phase('recover');
+    } else {
+      sp = 1.5;
+      const ang = Math.atan2(k.x - h.x, k.z - h.z);
+      tx = h.x + Math.sin(ang) * (R.circleR + 0.5) - k.x;
+      tz = h.z + Math.cos(ang) * (R.circleR + 0.5) - k.z;
+      if (s.hp > R.recover * (s.feint ? 0.45 : 1)) {
+        this.ai++;
+        s.feint = false;
+        this.phase('circle');
+      }
+    }
+    const l = Math.hypot(tx, tz) || 1,
+      m = Math.min(1, l / 0.3);
+    k.vx += ((tx / l) * sp * m - k.vx) * (1 - Math.exp(-9 * STEP));
+    k.vz += ((tz / l) * sp * m - k.vz) * (1 - Math.exp(-9 * STEP));
+    this.move(k, R.arena + 1.1);
+    k.yaw +=
+      wrapAngle(
+        Math.atan2((s.hawkPhase === 'dash' ? tail.x : h.x) - k.x, (s.hawkPhase === 'dash' ? tail.z : h.z) - k.z) - k.yaw,
+      ) *
+      (1 - Math.exp(-10 * STEP));
+    const dx = k.x - h.x,
+      dz = k.z - h.z,
+      d = Math.hypot(dx, dz) || 1e-3,
+      blocking = s.blockT >= 0,
+      facing = Math.abs(wrapAngle(Math.atan2(dx, dz) - h.yaw)) < 1.25;
+    const rad = blocking && facing ? R.blockReach : R.bodyR + 0.28;
+    if (d < rad) {
+      k.x = h.x + (dx / d) * rad;
+      k.z = h.z + (dz / d) * rad;
+      const into = k.vx * (dx / d) + k.vz * (dz / d);
+      if (into < 0) {
+        k.vx -= (dx / d) * into;
+        k.vz -= (dz / d) * into;
+      }
+      if (blocking && facing && s.hawkPhase === 'dash' && !this.blocked) {
+        this.blocked = true;
+        s.blocks++;
+        this.stats[s.player].blocks++;
+        k.vx = (dx / d) * 2.6;
+        k.vz = (dz / d) * 2.6;
+        this.phase('recover');
+        this.toast('chab.blocked', 'great', { n: s.blocks });
+        this.say('chab.cue');
+        this.emit('blocked', { p: s.player, x: (k.x + h.x) / 2, z: (k.z + h.z) / 2 });
+      }
+    }
+    s.chain.forEach((c, i) => {
+      if (i === s.chain.length - 1) return;
+      const ex = k.x - c.x,
+        ez = k.z - c.z,
+        e = Math.hypot(ex, ez) || 1e-3;
+      if (e < 0.62) {
+        k.x = c.x + (ex / e) * 0.62;
+        k.z = c.z + (ez / e) * 0.62;
+      }
+    });
+    // a tag needs reach to the last chick with the hen's body clear of the line
+    const gx = tail.x - k.x,
+      gz = tail.z - k.z,
+      g = Math.hypot(gx, gz),
+      u = clamp(((h.x - k.x) * gx + (h.z - k.z) * gz) / (g * g || 1), 0, 1),
+      clear = Math.hypot(k.x + gx * u - h.x, k.z + gz * u - h.z) > R.bodyR * 0.8 || u <= 0 || u >= 1;
+    s.gapLine = clear;
+    if (s.hawkPhase === 'dash' && g < R.tagReach + 0.18 && clear) this.over(true);
+  }
+  private phase(p: HawkPhase) {
+    this.s.hawkPhase = p;
+    this.s.hp = 0;
+  }
+  private over(caught: boolean) {
+    const s = this.s;
+    s.phase = 'over';
+    s.pt = 0;
+    s.caught = caught;
+    this.hud.enabled = false;
+    this.hud.meters = [];
+    const sec = Math.round(Math.min(s.time, R.time) * 10) / 10;
+    this.runs[s.player] = { time: sec, blocks: s.blocks };
+    this.stats[s.player].tenths = Math.round(sec * 10);
+    this.award(`run${s.player}`, s.player, sec);
+    if (!this.local && this.runs[1] && !this.headless) this.award('bot', 1, this.runs[1].time);
+    this.toast(caught ? 'chab.caught' : 'chab.safe', caught ? 'bad' : 'great', { s: sec.toFixed(1) });
+    this.say(null);
+    this.emit(caught ? 'tail' : 'safe', { p: s.player });
+    this.emit('roundEnd', { i: s.player });
+  }
+  private next() {
+    const s = this.s;
+    if (this.headless) {
+      this.done = true;
+      return;
+    }
+    if (this.local && s.player === 0) {
+      if (!this.pass(1, 'handoff.same', false)) this.begin(1);
+      return;
+    }
+    const r = this.runs,
+      a = this.stats[0];
+    if (r[1]) this.stats[1].blocks = r[1].blocks;
+    this.finish({
+      scores: this.hud.scores,
+      stats: this.stats,
+      statKey: 'chab.stat',
+      unit: 'unit.seconds',
+      record: r.map((x) => Math.round(x.time * 100) + x.blocks),
+      tip:
+        a.blocks === 0
+          ? 'chab.tipBlock'
+          : a.pressed > a.blocks * 2 + 2
+            ? 'chab.tipFeint'
+            : r[0].time >= R.time
+              ? 'chab.tipGood'
+              : 'chab.tipStay',
+      rank: (x, y) => (r[y]?.time ?? 0) - (r[x]?.time ?? 0) || (r[y]?.blocks ?? 0) - (r[x]?.blocks ?? 0),
+    });
+  }
+}

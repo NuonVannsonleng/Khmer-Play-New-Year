@@ -1,0 +1,350 @@
+import { create } from 'zustand';
+import { audio } from '@/audio/engine';
+import { MODES } from '@/games/registry';
+import {
+  AVATARS,
+  type Cmd,
+  type GameEvent,
+  type GameModeId,
+  type Handoff,
+  type Hud,
+  MODE_IDS,
+  type MatchConfig,
+  type Outcome,
+  type Player,
+  type RoundResult,
+  type Sim,
+  type VariantId,
+} from '@/games/core/types';
+import type { Director } from '@/scene/director';
+import { type BadgeId, bestKey, usePrefs } from './prefs';
+
+export type Status = 'idle' | 'loading' | 'countdown' | 'active' | 'paused' | 'handoff' | 'result' | 'error';
+export type Overlay =
+  | null
+  | { kind: 'rules'; mode: GameModeId; variant: VariantId }
+  | { kind: 'settings' }
+  | { kind: 'badges' }
+  | { kind: 'setup'; mode: GameModeId; local: boolean }
+  | { kind: 'confirm'; what: 'exit' | 'restart' };
+export interface SetupChoice {
+  mode: GameModeId;
+  variant: VariantId;
+  players: Player[];
+  practice: boolean;
+}
+interface SessionState {
+  screen: 'hub' | 'match';
+  selected: GameModeId;
+  variant: VariantId;
+  status: Status;
+  count: number;
+  hud: Hud | null;
+  cfg: MatchConfig | null;
+  handoff: Handoff | null;
+  outcome: Outcome | null;
+  rounds: RoundResult[];
+  newBest: boolean[];
+  earned: BadgeId[];
+  overlay: Overlay;
+  hiddenPause: boolean;
+  stage: 'boot' | 'ready' | 'error' | 'nowebgl' | 'lost';
+  input: 'key' | 'mouse' | 'touch';
+  previewing: GameModeId | null;
+}
+export const useSession = create<SessionState>()(() => ({
+  screen: 'hub',
+  selected: 'chol-chhoung',
+  variant: 'main',
+  status: 'idle',
+  count: 0,
+  hud: null,
+  cfg: null,
+  handoff: null,
+  outcome: null,
+  rounds: [],
+  newBest: [],
+  earned: [],
+  overlay: null,
+  hiddenPause: false,
+  stage: 'boot',
+  input: 'mouse',
+  previewing: null,
+}));
+const get = useSession.getState,
+  set = useSession.setState;
+let director: Director | null = null,
+  countT = 0,
+  tick = 0,
+  roundStart = 0,
+  opening = 0;
+const COUNT = 0.62;
+export const getDirector = () => director;
+const makeSeed = () => (typeof crypto !== 'undefined' ? crypto.getRandomValues(new Uint32Array(1))[0] : Date.now()) % 1_000_000;
+const human = (s: Sim, i?: number) => i !== undefined && s.cfg.players[i]?.kind === 'human';
+
+/** Badges come from things that really happened in the simulation, and only to people. */
+function badgesFor(ev: GameEvent[], s: Sim): BadgeId[] {
+  const out: BadgeId[] = [],
+    m = s.cfg.mode;
+  for (const e of ev) {
+    const me = human(s, e.p);
+    if (m === 'chol-chhoung' && e.type === 'catch' && e.flag && me) out.push('firstCatch');
+    if (m === 'bos-angkunh' && e.type === 'clear' && me) out.push('clearRow');
+    if (m === 'teanh-proat' && e.type === 'win' && human(s, s.hud.turn) && (s.snapshot() as { marker: number }).marker >= 1.499)
+      out.push('fullPull');
+    if (e.type === 'reclaim' && me) out.push('unseen');
+    if (e.type === 'safe' && me) out.push('guardian');
+    if (m === 'sdaech-chong' && s.cfg.variant === 'main' && e.type === 'match' && me) out.push('mindReader');
+    if (e.type === 'mult' && e.v === 4 && human(s, s.hud.turn)) out.push('onBeat');
+    if (m === 'lort-antaek' && e.type === 'finish' && me && s.hud.hearts === 3) out.push('lightFeet');
+  }
+  return out;
+}
+function earn(list: BadgeId[]) {
+  const p = usePrefs.getState(),
+    fresh = [...new Set(list)].filter((b) => !p.badges.includes(b));
+  if (!fresh.length) return;
+  p.set({ badges: [...p.badges, ...fresh] });
+  set({ earned: [...get().earned, ...fresh] });
+}
+function settle(s: Sim) {
+  const o = s.outcome();
+  if (!o || get().status === 'result') return;
+  const c = s.cfg,
+    p = usePrefs.getState(),
+    best = { ...p.best },
+    k = bestKey(c.mode, c.variant, c.difficulty, c.assist),
+    newBest = c.players.map((pl, i) => {
+      if (pl.kind !== 'human' || (c.variant === 'challenges' && c.players.filter((x) => x.kind === 'human').length > 1))
+        return false;
+      const v = o.record[i] ?? 0;
+      if (v > (best[k] ?? 0)) {
+        best[k] = v;
+        return true;
+      }
+      return false;
+    });
+  const done = p.done.includes(c.mode) ? p.done : [...p.done, c.mode];
+  p.set({ best, done });
+  const more: BadgeId[] = [];
+  if (c.players.filter((x) => x.kind === 'human').length > 1) more.push('goodHost');
+  if (done.length === MODE_IDS.length) more.push('allEight');
+  earn(more);
+  set({ status: 'result', outcome: o, newBest, hud: { ...s.hud } });
+  if (p.sound) audio.chime(o.winners.some((i) => c.players[i].kind === 'human'));
+}
+export const directorHooks = {
+  running: () => get().status === 'active' && get().overlay === null,
+  latency: () => usePrefs.getState().offsetMs / 1000,
+  onEvents(ev: GameEvent[], s: Sim) {
+    earn(badgesFor(ev, s));
+    for (const e of ev)
+      if (e.type === 'roundEnd') {
+        const c = s.cfg,
+          sc = [...s.hud.scores],
+          top = Math.max(...sc),
+          w = sc.map((v, i) => (v === top ? c.players[i].id : '')).filter(Boolean);
+        set({
+          rounds: [
+            ...get().rounds,
+            {
+              matchId: c.matchId,
+              roundId: e.i ?? 0,
+              modeId: c.mode,
+              scores: sc,
+              winnerIds: w,
+              tie: w.length > 1,
+              stats: {},
+              seed: c.seed,
+              duration: (s.tick - roundStart) / 60,
+            },
+          ],
+        });
+        roundStart = s.tick;
+      }
+    set({ hud: { ...s.hud } });
+    if (s.handoff && get().status === 'active') {
+      director?.release();
+      set({ status: 'handoff', handoff: s.handoff });
+    }
+    if (s.done) settle(s);
+  },
+  onFrame() {
+    const m = director?.match;
+    if (!m) return;
+    const st = get();
+    if (st.status === 'active' && ++tick % 4 === 0) set({ hud: { ...m.sim.hud } });
+  },
+  countdown(dt: number) {
+    if (get().status !== 'countdown' || get().overlay) return;
+    countT -= dt;
+    const c = Math.max(0, Math.ceil(countT / COUNT));
+    if (c !== get().count) {
+      set({ count: c });
+      if (c > 0) audio.tick();
+    }
+    if (countT <= 0) {
+      set({ status: 'active' });
+      audio.drum({ v: 0.6 });
+    }
+  },
+};
+const countIn = () => {
+  countT = COUNT * 3;
+  audio.flush();
+  set({ status: 'countdown', count: 3, handoff: null });
+  audio.tick();
+};
+
+export const session = {
+  attach(d: Director | null) {
+    director = d;
+  },
+  async preview(mode: GameModeId, variant: VariantId = 'main') {
+    const d = director;
+    if (!d?.ready) return;
+    try {
+      if (await d.openDemo(mode, variant)) set({ previewing: mode });
+    } catch {
+      set({ stage: 'error' });
+    }
+  },
+  select(mode: GameModeId) {
+    if (get().selected === mode && get().previewing === mode) return;
+    set({ selected: mode, variant: 'main' });
+    void session.preview(mode);
+  },
+  async start(c: SetupChoice) {
+    audio.unlock();
+    const p = usePrefs.getState();
+    const cfg: MatchConfig = {
+      matchId: `m${Date.now().toString(36)}`,
+      mode: c.mode,
+      variant: c.variant,
+      players: c.players.map((x) => ({ ...x, ready: true })),
+      difficulty: p.difficulty,
+      assist: p.assist,
+      practice: c.practice && MODES[c.mode].hasPractice,
+      seed: makeSeed(),
+    };
+    await session.open(cfg);
+  },
+  async open(cfg: MatchConfig) {
+    const n = ++opening;
+    set({
+      screen: 'match',
+      selected: cfg.mode,
+      variant: cfg.variant,
+      status: 'loading',
+      overlay: null,
+      cfg,
+      outcome: null,
+      rounds: [],
+      newBest: [],
+      earned: [],
+      hud: null,
+      handoff: null,
+      hiddenPause: false,
+    });
+    roundStart = 0;
+    if (!director) return;
+    try {
+      const ok = await director.openMatch(cfg);
+      if (!ok || n !== opening) return;
+      const s = director.match!.sim;
+      set({ hud: { ...s.hud }, previewing: null });
+      if (
+        cfg.players.filter((x) => x.kind === 'human').length > 1 &&
+        !(cfg.mode === 'sdaech-chong' && cfg.variant === 'challenges')
+      )
+        set({
+          status: 'handoff',
+          handoff: { to: 0, note: cfg.mode === 'sdaech-chong' ? 'sdaech.cue' : 'handoff.same', secret: false },
+        });
+      else countIn();
+      if (cfg.practice) {
+        const pr = usePrefs.getState();
+        if (!pr.practiced.includes(cfg.mode)) pr.set({ practiced: [...pr.practiced, cfg.mode] });
+      }
+    } catch {
+      if (n === opening) set({ status: 'error' });
+    }
+  },
+  /** The private curtain is lifted. Held inputs were already cleared. */
+  acceptHandoff() {
+    const h = get().handoff,
+      s = director?.match?.sim;
+    audio.unlock();
+    if (!h || !s) return;
+    if (s.handoff) s.input(h.to, { t: 'ready' });
+    set({ hud: { ...s.hud } });
+    countIn();
+  },
+  pause(hidden = false) {
+    const st = get().status;
+    if (st !== 'active' && st !== 'countdown') return;
+    director?.release();
+    audio.flush();
+    set({ status: 'paused', hiddenPause: hidden });
+  },
+  resume() {
+    if (get().status !== 'paused') return;
+    audio.unlock();
+    set({ hiddenPause: false, overlay: null });
+    countIn();
+  },
+  restart() {
+    const c = get().cfg;
+    if (c) void session.open({ ...c, matchId: `m${Date.now().toString(36)}`, seed: makeSeed(), practice: false });
+  },
+  next() {
+    const c = get().cfg;
+    if (!c) return;
+    const i = MODE_IDS.indexOf(c.mode),
+      mode = MODE_IDS[(i + 1) % MODE_IDS.length];
+    const players = c.players.slice(0, 2);
+    void session.open({
+      ...c,
+      mode,
+      variant: 'main',
+      players,
+      matchId: `m${Date.now().toString(36)}`,
+      seed: makeSeed(),
+      practice: MODES[mode].hasPractice && !usePrefs.getState().practiced.includes(mode),
+    });
+  },
+  exit() {
+    opening++;
+    director?.closeMatch();
+    set({ screen: 'hub', status: 'idle', cfg: null, outcome: null, hud: null, handoff: null, overlay: null, variant: 'main' });
+    void session.preview(get().selected);
+  },
+  overlay(o: Overlay) {
+    const s = get();
+    if (o && s.screen === 'match') session.pause();
+    set({ overlay: o });
+    if (o?.kind === 'rules') void session.preview(o.mode, o.variant);
+    else if (!o && s.screen === 'match') director?.closeDemo();
+    else if (!o && s.overlay?.kind === 'rules' && (s.overlay.mode !== s.selected || s.overlay.variant !== 'main'))
+      void session.preview(s.selected);
+  },
+  skipPractice() {
+    const c = get().cfg;
+    if (c) void session.open({ ...c, practice: false, matchId: `m${Date.now().toString(36)}` });
+  },
+  send(cmd: Cmd, at?: number) {
+    director?.command(cmd, at);
+  },
+};
+export const defaultPlayers = (local: boolean, n: number, names: (i: number) => string): Player[] => {
+  const seats = usePrefs.getState().seats,
+    used = new Set<string>();
+  return Array.from({ length: n }, (_, i) => {
+    let a = seats[i]?.avatar ?? AVATARS[i];
+    if (used.has(a)) a = AVATARS.find((x) => !used.has(x))!;
+    used.add(a);
+    const kind = local || i === 0 ? 'human' : 'bot';
+    return { id: `p${i + 1}`, displayName: seats[i]?.name || names(i), avatar: a, team: (i % 2) as 0 | 1, kind, ready: false };
+  });
+};

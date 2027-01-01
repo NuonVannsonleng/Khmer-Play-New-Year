@@ -1,0 +1,128 @@
+import type { GameModeId, MatchConfig, Sim, VariantId } from './core/types';
+import { CholSim } from './chol-chhoung/sim';
+import { TeanhSim } from './teanh-proat/sim';
+import { LeakSim } from './leak-kanseng/sim';
+import { ChabSim } from './chab-kon-khlaeng/sim';
+import { SdaechSim } from './sdaech-chong/sim';
+import { KouhSim } from './kouh-traloak/sim';
+import { LortSim } from './lort-antaek/sim';
+
+export interface ModeInfo {
+  id: GameModeId;
+  difficulty: 'easy' | 'medium' | 'hard';
+  humans: string;
+  seconds: string;
+  maxLocal: number;
+  variants: VariantId[];
+  hasPractice: boolean;
+  rhythm?: boolean;
+  source: string;
+}
+export const MODES: Record<GameModeId, ModeInfo> = {
+  'chol-chhoung': {
+    id: 'chol-chhoung',
+    difficulty: 'easy',
+    humans: '1–2',
+    seconds: '20–40',
+    maxLocal: 2,
+    variants: ['main'],
+    hasPractice: true,
+    source: 'https://km.wikipedia.org/wiki/ល្បែងចោលឈូង',
+  },
+  'bos-angkunh': {
+    id: 'bos-angkunh',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '30–50',
+    maxLocal: 2,
+    variants: ['main'],
+    hasPractice: true,
+    source: 'https://intocambodia.org/content/bos-angkunh',
+  },
+  'teanh-proat': {
+    id: 'teanh-proat',
+    difficulty: 'easy',
+    humans: '1–2',
+    seconds: '20',
+    maxLocal: 2,
+    variants: ['main'],
+    hasPractice: false,
+    source: 'https://ich.unesco.org/en/RL/tugging-rituals-and-games-01080',
+  },
+  'leak-kanseng': {
+    id: 'leak-kanseng',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '20–35',
+    maxLocal: 2,
+    variants: ['main'],
+    hasPractice: false,
+    source: 'https://km.wikipedia.org/wiki/ល្បែងលាក់កន្សែង',
+  },
+  'chab-kon-khlaeng': {
+    id: 'chab-kon-khlaeng',
+    difficulty: 'hard',
+    humans: '1–2',
+    seconds: '30',
+    maxLocal: 2,
+    variants: ['main'],
+    hasPractice: false,
+    source: 'https://www.cambodianess.com/index.php/article/chap-kon-khleng-a-traditional-khmer-new-year-game',
+  },
+  'sdaech-chong': {
+    id: 'sdaech-chong',
+    difficulty: 'easy',
+    humans: '1–6',
+    seconds: '20–40',
+    maxLocal: 6,
+    variants: ['main', 'challenges'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/sdech-jang-game-king-game',
+  },
+  'kouh-traloak': {
+    id: 'kouh-traloak',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '40',
+    maxLocal: 2,
+    variants: ['main', 'claps'],
+    hasPractice: false,
+    rhythm: true,
+    source: 'https://akp.gov.kh/kh/post/detail/367588',
+  },
+  'lort-antaek': {
+    id: 'lort-antaek',
+    difficulty: 'hard',
+    humans: '1–2',
+    seconds: '30–45',
+    maxLocal: 2,
+    variants: ['main'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/lout-an-taek-or-jumping-the-trap-game',
+  },
+};
+export const CLAPS_SOURCE = 'https://intocambodia.org/content/kuos-tro-loak-or-hit-the-coconut-shell-game';
+
+/** Every mode is created the same way. Only the seed game waits, for its rigid-body solver. */
+export async function createSim(cfg: MatchConfig): Promise<Sim> {
+  switch (cfg.mode) {
+    case 'chol-chhoung':
+      return new CholSim(cfg);
+    case 'bos-angkunh': {
+      const [{ BosSim }, { loadRapier }] = await Promise.all([import('./bos-angkunh/sim'), import('./bos-angkunh/physics')]);
+      return new BosSim(cfg, await loadRapier());
+    }
+    case 'teanh-proat':
+      return new TeanhSim(cfg);
+    case 'leak-kanseng':
+      return new LeakSim(cfg);
+    case 'chab-kon-khlaeng':
+      return new ChabSim(cfg);
+    case 'sdaech-chong':
+      return new SdaechSim(cfg);
+    case 'kouh-traloak':
+      return new KouhSim(cfg);
+    case 'lort-antaek':
+      return new LortSim(cfg);
+  }
+}

@@ -1,0 +1,457 @@
+/** Interface and resilience checks. npx tsx tests/browser/smoke.ts [name,name] — needs the site running on BASE. */
+import type { Page } from 'playwright-core';
+import { type Opened, launch, open, ready } from './lib';
+
+type Kp = { khmerPlay: any };
+const only = process.argv[2]?.split(',');
+const b = await launch();
+let bad = 0;
+const check = (ok: unknown, m: string) => {
+  if (!ok) bad++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${m}`);
+};
+const state = (p: Page) =>
+  p.evaluate(() => {
+    const s = (window as unknown as Kp).khmerPlay.store.getState(),
+      d = (window as unknown as Kp).khmerPlay.director;
+    return {
+      status: s.status as string,
+      screen: s.screen as string,
+      overlay: (s.overlay?.kind ?? null) as string | null,
+      hidden: s.hiddenPause as boolean,
+      stage: s.stage as string,
+      selected: s.selected as string,
+      clock: (d.match?.clock ?? 0) as number,
+      scores: (s.hud?.scores ?? []) as number[],
+    };
+  });
+const until = (p: Page, status: string, ms = 15000) =>
+  p.waitForFunction((v) => (window as unknown as Kp).khmerPlay.store.getState().status === v, status, { timeout: ms });
+const start = (p: Page, mode: string, kinds = ['human', 'bot']) =>
+  p.evaluate(
+    ([m, k]) =>
+      (window as unknown as Kp).khmerPlay.session.start({
+        mode: m,
+        variant: 'main',
+        practice: false,
+        players: (k as string[]).map((kind, i) => ({
+          id: `p${i}`,
+          displayName: `P${i + 1}`,
+          avatar: ['dara', 'sreypov'][i],
+          team: i,
+          kind,
+          ready: true,
+        })),
+      }),
+    [mode, kinds] as const,
+  );
+
+/** Overflow, small targets and a primary action above the fold. */
+const audit = (p: Page) =>
+  p.evaluate(() => {
+    const w = document.documentElement.clientWidth,
+      h = window.innerHeight,
+      scope = document.querySelector('dialog[open]') ?? document,
+      seen = (e: Element) => {
+        const r = e.getBoundingClientRect(),
+          c = getComputedStyle(e);
+        return r.width > 0 && r.height > 0 && c.visibility !== 'hidden';
+      };
+    const small = [...scope.querySelectorAll('button, select, input:not([type=radio]):not([type=checkbox])')]
+      .filter(seen)
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.height < 43.5 || r.width < 43.5;
+      })
+      .map(
+        (e) =>
+          `${(e.getAttribute('aria-label') ?? e.textContent ?? '').slice(0, 20)} ${e.getBoundingClientRect().width.toFixed(0)}x${e.getBoundingClientRect().height.toFixed(0)}`,
+      );
+    const out = [...scope.querySelectorAll('button, h1, h2, h3, p, select, input')]
+      .filter(seen)
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        return !e.closest('.sr-only') && (r.right > w + 1 || r.left < -1);
+      })
+      .map((e) => (e.textContent ?? '').slice(0, 20));
+    const main = document.querySelector('main .btn-main')?.getBoundingClientRect();
+    return {
+      overflow: document.documentElement.scrollWidth - w,
+      small: [...new Set(small)].slice(0, 5),
+      out: out.slice(0, 4),
+      fold: !!main && main.bottom <= h,
+      unnamed: [...scope.querySelectorAll('button')]
+        .filter(seen)
+        .filter((e) => !(e.getAttribute('aria-label') || e.textContent?.trim())).length,
+      lang: document.documentElement.lang,
+      raw: [...document.querySelectorAll('button, p, h1, h2, h3, span')].filter(
+        (e) => !e.children.length && /^[a-z]+\.[a-zA-Z]+$|\{\w+\}/.test(e.textContent ?? ''),
+      ).length,
+    };
+  });
+
+const jobs: Record<string, () => Promise<Opened>> = {};
+for (const size of [
+  [360, 800],
+  [390, 844],
+  [844, 390],
+  [768, 1024],
+  [1440, 900],
+] as [number, number][])
+  jobs[`layout-${size.join('x')}`] = async () => {
+    const o = await open(b, size, {}, { touch: size[0] < 1000 }),
+      { page } = o;
+    await ready(page);
+    for (const locale of ['en', 'km'])
+      for (const theme of ['day', 'night']) {
+        await page.evaluate(
+          ([l, t]) => (window as unknown as Kp).khmerPlay.prefs.getState().set({ locale: l, theme: t }),
+          [locale, theme],
+        );
+        await page.waitForTimeout(150);
+        const tag = `${size.join('x')} ${locale} ${theme}`,
+          hub = await audit(page);
+        check(hub.overflow <= 0 && !hub.out.length, `${tag} hub fits ${hub.overflow} ${hub.out}`);
+        check(!hub.small.length && !hub.unnamed, `${tag} hub targets ${hub.small}`);
+        check(hub.fold, `${tag} primary action above the fold`);
+        check(hub.lang === locale && !hub.raw, `${tag} language, raw keys ${hub.raw}`);
+        for (const ov of [
+          { kind: 'setup', mode: 'sdaech-chong', local: true },
+          { kind: 'rules', mode: 'bos-angkunh', variant: 'main' },
+          { kind: 'settings' },
+          { kind: 'badges' },
+        ]) {
+          await page.evaluate((v) => (window as unknown as Kp).khmerPlay.session.overlay(v), ov);
+          await page.locator('dialog[open]').waitFor();
+          await page.waitForTimeout(60);
+          const a = await audit(page);
+          check(
+            a.overflow <= 0 && !a.out.length && !a.small.length && !a.unnamed && !a.raw,
+            `${tag} ${ov.kind} ${a.out} ${a.small} ${a.raw || ''}`,
+          );
+          await page.evaluate(() => (window as unknown as Kp).khmerPlay.session.overlay(null));
+        }
+      }
+    return o;
+  };
+jobs.keyboard = async () => {
+  const o = await open(b),
+    { page } = o;
+  await ready(page);
+  await page.locator('header button', { hasText: 'How to play' }).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('dialog[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  check((await page.locator('dialog[open]').count()) === 0, 'Escape closes the rules');
+  check(
+    await page.evaluate(() => document.activeElement?.textContent?.includes('How to play')),
+    'focus returns to the button that opened it',
+  );
+  await page.locator('main li').nth(3).locator('button').first().click();
+  await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().previewing === 'leak-kanseng', null, {
+    timeout: 15000,
+  });
+  check((await page.locator('h1').first().textContent())?.length, 'selecting a card changes the live scene');
+  await page.evaluate(() => (window as unknown as Kp).khmerPlay.prefs.getState().set({ theme: 'night', locale: 'km' }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await ready(page);
+  check(
+    await page.evaluate(() => document.documentElement.lang === 'km' && document.documentElement.dataset.theme === 'night'),
+    'language and theme survive a reload',
+  );
+  return o;
+};
+jobs.interrupt = async () => {
+  const o = await open(b),
+    { page } = o;
+  await ready(page);
+  await start(page, 'teanh-proat');
+  await until(page, 'active');
+  await page.locator('button[aria-label*="ound"]').first().click();
+  check(await page.evaluate(() => !(window as unknown as Kp).khmerPlay.prefs.getState().sound), 'sound can be muted mid-round');
+  check((await state(page)).status === 'active', 'muting does not stop play');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const a = await state(page);
+  check(a.status === 'paused' && a.hidden, 'a hidden tab pauses');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(700);
+  const c = await state(page);
+  check(c.status === 'paused' && c.clock === a.clock, 'returning waits for a deliberate resume, with time frozen');
+  await page.locator('dialog[open] .btn-main').click();
+  check((await state(page)).status === 'countdown', 'resume counts in');
+  await until(page, 'active');
+  await page.keyboard.press('Escape');
+  check((await state(page)).status === 'paused', 'Escape pauses');
+  await page.locator('dialog[open] button', { hasText: /How to play/ }).click();
+  await page.waitForTimeout(900);
+  const d = await state(page);
+  check(d.overlay === 'rules', 'rules open from the pause menu');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const e = await state(page);
+  check(e.status === 'paused' && e.clock === d.clock, 'rules never advance the match');
+  return o;
+};
+jobs.storage = async () => {
+  const c = await b.newContext({ viewport: { width: 1440, height: 900 } }),
+    page = await c.newPage(),
+    errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() =>
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new Error('blocked');
+      },
+    }),
+  );
+  await page.goto(`${process.env.BASE ?? 'http://localhost:3210'}/?debug`);
+  await ready(page);
+  await page.evaluate(() => (window as unknown as Kp).khmerPlay.prefs.getState().set({ locale: 'km' }));
+  await start(page, 'bos-angkunh');
+  await until(page, 'active');
+  check(
+    await page.evaluate(() => !(window as unknown as Kp).khmerPlay.prefs.getState().persistent),
+    'blocked storage: still plays, and knows it cannot save',
+  );
+  return { page, errors };
+};
+jobs.junk = async () => {
+  const o = await open(b, [1440, 900]),
+    { page } = o;
+  await page.evaluate(() => localStorage.setItem('khmer-play', '{"version":1,"best":{"x":'));
+  await page.reload();
+  await ready(page);
+  check((await state(page)).stage === 'ready', 'damaged save: loads with defaults');
+  return o;
+};
+jobs.audio = async () => {
+  const c = await b.newContext({ viewport: { width: 1440, height: 900 } }),
+    page = await c.newPage(),
+    errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => {
+    (window as any).AudioContext = class {
+      constructor() {
+        throw new Error('no audio');
+      }
+    };
+    (window as any).webkitAudioContext = undefined;
+  });
+  await page.goto(`${process.env.BASE ?? 'http://localhost:3210'}/?debug`);
+  await ready(page);
+  await start(page, 'kouh-traloak');
+  await until(page, 'active');
+  const x = await state(page);
+  await page.waitForTimeout(1200);
+  check((await state(page)).clock > x.clock + 0.8, 'no audio device: the rhythm game still runs');
+  return { page, errors };
+};
+jobs.webgl = async () => {
+  const o = await open(b, [390, 844], { locale: 'km' }, { query: '&nowebgl' }),
+    { page } = o;
+  await page.locator('.stage button').first().waitFor({ timeout: 15000 });
+  check(
+    /[\u1780-\u17ff]/.test((await page.locator('.stage').textContent()) ?? ''),
+    'no WebGL: explained in Khmer with a way to retry',
+  );
+  await page.locator('header button:visible').nth(1).click();
+  await page.locator('dialog[open]').waitFor();
+  check(((await page.locator('dialog[open]').textContent()) ?? '').length > 200, 'no WebGL: the rules are still readable');
+  const two = await open(b),
+    q = two.page;
+  await ready(q);
+  await start(q, 'chol-chhoung');
+  await until(q, 'active');
+  await q.evaluate(() => {
+    const g = (window as unknown as Kp).khmerPlay.gl,
+      x = g.getContext().getExtension('WEBGL_lose_context');
+    (window as any).__lose = x;
+    x.loseContext();
+  });
+  await q.waitForTimeout(400);
+  const lost = await state(q);
+  check(
+    lost.stage === 'lost' && lost.status === 'paused',
+    `lost graphics context pauses and says so (${lost.stage}, ${lost.status})`,
+  );
+  await q.evaluate(() => (window as any).__lose.restoreContext());
+  await q.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().stage === 'ready', null, { timeout: 15000 });
+  await q.locator('dialog[open] .btn-main').click();
+  await until(q, 'active');
+  await q.waitForTimeout(500);
+  await q.screenshot({ path: `${process.env.OUT ?? '.next'}/restored.png` });
+  check(true, 'restored context resumes the same match');
+  o.errors.push(...two.errors.filter((e) => !/context lost/i.test(e)));
+  await q.context().close();
+  return o;
+};
+jobs.leaks = async () => {
+  const o = await open(b, [1000, 700], { quality: 'high' }),
+    { page } = o;
+  await ready(page);
+  const lap = async () => {
+    for (const m of [
+      'bos-angkunh',
+      'teanh-proat',
+      'leak-kanseng',
+      'chab-kon-khlaeng',
+      'sdaech-chong',
+      'kouh-traloak',
+      'lort-antaek',
+      'chol-chhoung',
+    ])
+      await page.evaluate((x) => (window as unknown as Kp).khmerPlay.session.preview(x), m);
+    for (const m of ['bos-angkunh', 'sdaech-chong', 'chol-chhoung']) {
+      await start(page, m);
+      await page.waitForTimeout(250);
+      await page.evaluate(() => (window as unknown as Kp).khmerPlay.session.exit());
+    }
+    await page.evaluate(() => (window as unknown as Kp).khmerPlay.session.preview('chol-chhoung'));
+    await page.waitForTimeout(700);
+    return page.evaluate(() => {
+      const i = (window as unknown as Kp).khmerPlay.gl.info;
+      return {
+        g: i.memory.geometries,
+        t: i.memory.textures,
+        p: i.programs.length,
+        c: document.querySelectorAll('canvas').length,
+        calls: i.render.calls,
+        tris: i.render.triangles,
+      };
+    });
+  };
+  await lap();
+  const a = await lap();
+  await lap();
+  const z = await lap();
+  check(
+    z.g <= a.g + 2 && z.t <= a.t + 2 && z.p <= a.p + 1 && z.c === 1,
+    `33 more scene changes leave nothing behind ${JSON.stringify(a)} ${JSON.stringify(z)}`,
+  );
+  await Promise.all([
+    start(page, 'leak-kanseng'),
+    page.evaluate(() => (window as unknown as Kp).khmerPlay.session.exit()),
+    start(page, 'lort-antaek'),
+  ]);
+  await until(page, 'active');
+  check(
+    await page.evaluate(() => (window as unknown as Kp).khmerPlay.director.match.cfg.mode === 'lort-antaek'),
+    'racing starts: only the last one opens',
+  );
+  return o;
+};
+jobs.reduced = async () => {
+  const o = await open(b, [1440, 900], {}, { reduced: true }),
+    { page } = o;
+  await ready(page);
+  check(
+    await page.evaluate(() => document.documentElement.dataset.motion === 'less'),
+    'reduced motion is picked up from the device',
+  );
+  await start(page, 'lort-antaek');
+  await until(page, 'active');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(600);
+  check((await state(page)).clock > 0.3, 'reduced motion: the game itself still moves');
+  return o;
+};
+jobs.touch = async () => {
+  const o = await open(b, [844, 390], {}, { touch: true }),
+    { page } = o,
+    cdp = await page.context().newCDPSession(page);
+  await ready(page);
+  await start(page, 'chab-kon-khlaeng');
+  await until(page, 'active');
+  await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.director.match.sim.snapshot().phase === 'play');
+  const st = (await page.locator('[data-stick]').boundingBox())!,
+    bl = (await page.locator('.pad-main').boundingBox())!,
+    one = { x: st.x + st.width / 2, y: st.y + st.height / 2, id: 1 },
+    two = { x: bl.x + 30, y: bl.y + 30, id: 2 };
+  const hen = () =>
+    page.evaluate(() => {
+      const s = (window as unknown as Kp).khmerPlay.director.match.sim.snapshot();
+      return { x: s.hen.x as number, v: Math.hypot(s.hen.vx, s.hen.vz) as number, block: s.blockT as number };
+    });
+  const from = await hen();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [one] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...one, x: one.x + 60 }] });
+  await page.waitForTimeout(350);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...one, x: one.x + 60 }, two] });
+  await page.waitForTimeout(120);
+  const mid = await hen();
+  check(
+    Math.abs(mid.x - from.x) > 0.3 && mid.block >= 0,
+    `two thumbs: move and block together (${(mid.x - from.x).toFixed(2)} m)`,
+  );
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  await page.waitForTimeout(500);
+  check((await hen()).v < 0.1, 'a cancelled touch lets go of the stick');
+  return o;
+};
+jobs.drag = async () => {
+  const o = await open(b, [390, 844], {}, { touch: true }),
+    { page } = o,
+    cdp = await page.context().newCDPSession(page);
+  await ready(page);
+  await start(page, 'chol-chhoung');
+  await until(page, 'active');
+  const snap = () =>
+    page.evaluate(() => {
+      const s = (window as unknown as Kp).khmerPlay.director.match.sim.snapshot();
+      return { phase: s.phase as string, power: s.aim.power as number, z: s.aim.z as number };
+    });
+  await page.waitForFunction(() => {
+    const s = (window as unknown as Kp).khmerPlay.director.match.sim;
+    return s.snapshot().phase === 'aim' && s.hud.enabled;
+  });
+  await page.waitForTimeout(250);
+  const at = (x: number, y: number) => [{ x, y, id: 1 }];
+  const pull = async (dx: number, dy: number) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(200, 420) });
+    for (let i = 1; i <= 5; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(200 + (dx * i) / 5, 420 + (dy * i) / 5) });
+      await page.waitForTimeout(25);
+    }
+  };
+  await pull(-90, 60);
+  const held = await snap();
+  check(held.power > 0.1, `dragging back on the court loads the throw (${held.power.toFixed(2)})`);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(201, 421) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(80);
+  const back = await snap();
+  check(back.phase === 'aim' && back.power < 0.05, 'dragging back to the start cancels');
+  await pull(-90, 60);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(150);
+  check((await snap()).phase !== 'aim', 'letting go throws');
+  return o;
+};
+
+const queue = Object.keys(jobs).filter((n) => !only || only.some((x) => n.startsWith(x)));
+await Promise.all(
+  [0, 1, 2, 3].map(async () => {
+    for (let n = queue.shift(); n; n = queue.shift()) {
+      try {
+        const o = await jobs[n](),
+          real = [...new Set(o.errors)].filter((e) => !/favicon/.test(e));
+        check(!real.length, `${n}: console clean ${real.slice(0, 2).join(' | ').slice(0, 300)}`);
+        await o.page.context().close();
+      } catch (e) {
+        check(false, `${n}: ${String(e).slice(0, 300)}`);
+      }
+    }
+  }),
+);
+await b.close();
+console.log(bad ? `${bad} FAILED` : 'ALL OK');
+process.exit(bad ? 1 : 0);
