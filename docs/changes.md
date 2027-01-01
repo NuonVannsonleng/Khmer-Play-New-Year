@@ -2,6 +2,12 @@
 
 1 January 2027. Asked for by the owner: easier buttons, a village you can walk in, clearer games, and the upgrade described in `brief-upgrade/`.
 
+## Version 2.1: online rooms
+
+- Friends on separate phones share a room by link or five-letter code, see each other walking in the village, and play all eight games together.
+- Dropped connections are picked up again by themselves. If someone leaves, the others are told and return to the village.
+- Checked with separate browsers on one computer: every classic game, three Arcade and clapping versions, a party, a dropped connection, a rematch, leaving and closing the room. Slow and lossy networks are checked with a simulated network in the rule tests. It has not been tried between real phones on mobile data.
+
 ## The village
 
 - Pick one of six friends, then walk, run and jump around the village. Keys and mouse on a computer; left thumb to walk, right thumb to look on a phone.

@@ -1,13 +1,15 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { audio } from '@/audio/engine';
+import { online, useNet } from '@/net/online';
 import { listenKeys } from '@/store/input';
 import { usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Friend, Games } from './Games';
 import { Confirm, Match } from './Match';
 import { Badges, Rules, Settings } from './Panels';
+import { NetCards, RoomPanel } from './Room';
 import { Setup } from './Setup';
 import { Walk } from './Walk';
 
@@ -76,16 +78,42 @@ export function App() {
   useEffect(() => {
     if (ready && !met && stage === 'ready' && screen === 'hub' && !overlay) session.overlay({ kind: 'friend' });
   }, [ready, met, stage, screen, overlay]);
+  // a friend's link brings you to their room, as soon as you have chosen who to be
+  const [code, setCode] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ready || stage !== 'ready') return;
+    const f = () => {
+      if (useNet.getState().status === 'off') setCode(online.resume());
+    };
+    f();
+    window.addEventListener('hashchange', f);
+    return () => window.removeEventListener('hashchange', f);
+  }, [ready, stage]);
+  useEffect(() => {
+    if (!code || !met || screen !== 'hub' || overlay) return;
+    session.overlay({ kind: 'room', code });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCode(null);
+  }, [code, met, screen, overlay]);
   return (
     <>
       {ready && <Stage full />}
       {ready && (screen === 'hub' ? <Walk /> : <Match />)}
+      <NetCards />
+      {overlay?.kind === 'room' && <RoomPanel code={overlay.code} />}
       {overlay?.kind === 'games' && <Games mode={overlay.mode} />}
       {overlay?.kind === 'friend' && <Friend />}
       {overlay?.kind === 'rules' && <Rules mode={overlay.mode} variant={overlay.variant} />}
       {overlay?.kind === 'settings' && <Settings />}
       {overlay?.kind === 'badges' && <Badges />}
-      {overlay?.kind === 'setup' && <Setup key={overlay.mode + overlay.local} mode={overlay.mode} local={overlay.local} />}
+      {overlay?.kind === 'setup' && (
+        <Setup
+          key={`${overlay.mode}${overlay.local}${overlay.online}`}
+          mode={overlay.mode}
+          local={overlay.local}
+          online={overlay.online}
+        />
+      )}
       {overlay?.kind === 'confirm' && <Confirm what={overlay.what} />}
     </>
   );

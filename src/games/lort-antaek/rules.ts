@@ -1,3 +1,4 @@
+import { cos, hypot, sin } from '../core/dmath';
 import { type Rng, TAU, clamp, rng } from '../core/rng';
 import type { Difficulty } from '../core/types';
 export const RULES = {
@@ -62,7 +63,7 @@ export function armHeight(c: Crossing, t: number) {
   const k = t - (c.t - c.tell);
   if (k < 0) return RULES.rest;
   if (t > c.t + 0.28) return RULES.rest + (c.h - RULES.rest) * clamp(1 - (t - c.t - 0.28) / 0.3, 0, 1);
-  if (k < 0.16) return RULES.rest - Math.sin((k / 0.16) * Math.PI) * 0.06;
+  if (k < 0.16) return RULES.rest - sin((k / 0.16) * Math.PI) * 0.06;
   const u = clamp((k - 0.16) / Math.max(0.12, c.tell - 0.16 - 0.16), 0, 1);
   return RULES.rest + (c.h - RULES.rest) * u * u * (3 - 2 * u);
 }
@@ -77,7 +78,7 @@ export function pathAt(cs: Crossing[], t: number, o: Spot): Spot {
   const P = (c: Crossing) => {
     const a = gapAngle(c.gap),
       s = c.inward ? -1 : 1;
-    return { x: Math.sin(a) * RULES.ring, z: Math.cos(a) * RULES.ring, tx: Math.sin(a) * s, tz: Math.cos(a) * s };
+    return { x: sin(a) * RULES.ring, z: cos(a) * RULES.ring, tx: sin(a) * s, tz: cos(a) * s };
   };
   if (t <= cs[0].t) {
     const p = P(cs[0]),
@@ -113,7 +114,7 @@ export function pathAt(cs: Crossing[], t: number, o: Spot): Spot {
   o.z = h[0] * a.z + h[1] * a.tz * m + h[2] * b.z + h[3] * b.tz * m;
   const dx = g[0] * a.x + g[1] * a.tx * m + g[2] * b.x + g[3] * b.tx * m,
     dz = g[0] * a.z + g[1] * a.tz * m + g[2] * b.z + g[3] * b.tz * m,
-    l = Math.hypot(dx, dz) || 1;
+    l = hypot(dx, dz) || 1;
   o.dx = dx / l;
   o.dz = dz / l;
   return o;

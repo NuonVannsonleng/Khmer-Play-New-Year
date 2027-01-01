@@ -5,6 +5,8 @@ import type { Cmd, GameEvent, AvatarId, GameModeId, MatchConfig, Sim, VariantId 
 import { STEP } from '@/games/core/types';
 import type { KouhState } from '@/games/kouh-traloak/sim';
 import { audio } from '@/audio/engine';
+import type { BaseSim } from '@/games/core/base';
+import { NetLoop, type Packet } from '@/net/loop';
 import { Actor } from './actor';
 import { loadGlb } from './assets';
 import { disposeTree, EVERYONE, type CastId, type GameView, type Shot, type ViewFactory } from './view';
@@ -32,6 +34,8 @@ interface Layer {
   queue: { due: number; cmd: Cmd }[];
   doneFor: number;
   cfg: MatchConfig;
+  /** set when people play from separate phones */ net?: NetLoop;
+  /** things that came to light when a friend's press arrived */ late: GameEvent[];
 }
 export interface Insets {
   l: number;
@@ -191,7 +195,7 @@ export class Director {
         sim.dispose();
         return null;
       }
-      return { sim, view, root, crowd: crowd.filter(Boolean), acc: 0, clock: 0, queue: [], doneFor: 0, cfg };
+      return { sim, view, root, crowd: crowd.filter(Boolean), acc: 0, clock: 0, queue: [], doneFor: 0, cfg, late: [] };
     } catch (e) {
       made.forEach((a) => a.dispose());
       sim.dispose();
@@ -207,17 +211,27 @@ export class Director {
     l.root.removeFromParent();
     l.sim.dispose();
   }
-  async openMatch(cfg: MatchConfig) {
+  async openMatch(cfg: MatchConfig, me = 0) {
     const t = ++this.token.match;
     this.closeDemo();
     const l = await this.build(cfg, false, () => t === this.token.match && !this.disposed);
     if (!l) return false;
+    if (cfg.online)
+      l.net = new NetLoop(
+        l.sim as BaseSim<unknown>,
+        me,
+        cfg.players.map((_, i) => i),
+      );
     this.drop(this.match);
     this.match = l;
     this.scene.add(l.root);
     this.staging();
     audio.flush();
     return true;
+  }
+  receive(from: number, k: Packet) {
+    const m = this.match;
+    if (m?.net) m.late.push(...m.net.receive(from, k));
   }
   closeMatch() {
     this.token.match++;
@@ -269,6 +283,10 @@ export class Director {
   command(cmd: Cmd, at = performance.now()) {
     const m = this.match;
     if (!m) return;
+    if (m.net) {
+      if (cmd.t === 'ready' || this.hooks.running()) m.net.press(cmd, (at - this.frameAt) / 1000);
+      return;
+    }
     if (!this.hooks.running()) {
       if (cmd.t === 'up') m.sim.input(m.sim.hud.turn, cmd);
       return;
@@ -284,10 +302,23 @@ export class Director {
     const m = this.match;
     if (!m) return;
     m.queue = [];
+    if (m.net) {
+      m.net.release();
+      return;
+    }
     for (const k of ['left', 'right', 'up', 'down', 'alt'] as const) m.sim.input(m.sim.hud.turn, { t: 'up', k });
     m.sim.input(m.sim.hud.turn, { t: 'axis', x: 0, y: 0 });
   }
-  private advance(l: Layer, dt: number, live: boolean) {
+  private advance(l: Layer, dt: number, live: boolean, run: boolean) {
+    const n = l.net;
+    if (n) {
+      const late = l.late;
+      l.late = [];
+      const ev = n.frame(dt, run, { speed: this.speed, latency: this.hooks.latency(), onTick: () => l.view.tick?.() });
+      l.acc = n.acc;
+      return [...late, ...ev];
+    }
+    if (!run || l.sim.done) return [];
     return advance(l, dt, { speed: this.speed, latency: live ? this.hooks.latency() : 0, onTick: () => l.view.tick?.() });
   }
   frame(dtReal: number) {
@@ -307,8 +338,8 @@ export class Director {
         run = isMatch ? this.hooks.running() : !reduced || this.freeze < 0.9;
       if (!isMatch) this.freeze += dt;
       let step = dt;
-      if (isMatch && run && l.cfg.mode === 'kouh-traloak') step = this.follow(l, dt);
-      const ev = run && !l.sim.done ? this.advance(l, step, isMatch) : [];
+      if (isMatch && run && !l.net && l.cfg.mode === 'kouh-traloak') step = this.follow(l, dt);
+      const ev = this.advance(l, step, isMatch, run);
       if (ev.length) {
         l.view.events(ev);
         this.cheer(l, ev);
@@ -317,10 +348,10 @@ export class Director {
       if (isMatch && run && l.cfg.mode === 'kouh-traloak') this.beats(l);
       const still = !isMatch && reduced && this.freeze > 1.2;
       if (!still) {
-        l.view.update(dt, run ? Math.min(1, l.acc / STEP) : 1, now / 1000);
+        l.view.update(dt, run || l.net ? Math.min(1, l.acc / STEP) : 1, now / 1000);
         l.crowd.forEach((a) => a.update(dt));
       }
-      if (isMatch && run && (ev.length || l.sim.handoff || l.sim.done)) this.hooks.onEvents(ev, l.sim);
+      if (isMatch && (run || l.net) && (ev.length || l.sim.handoff || l.sim.done)) this.hooks.onEvents(ev, l.sim);
       if (!isMatch && l.sim.done) {
         l.doneFor += dt;
         if (l.doneFor > 2.6) {

@@ -1,5 +1,6 @@
 import type { GameModeId, MatchConfig, Sim, VariantId } from './core/types';
 import { CholClassicSim } from './chol-chhoung/classic';
+import { DuoSim } from './kouh-traloak/duo';
 import { RaceSim } from './kouh-traloak/race';
 import { LeakClassicSim } from './leak-kanseng/classic';
 import { LortClassicSim } from './lort-antaek/classic';
@@ -108,6 +109,11 @@ export const MODES: Record<GameModeId, ModeInfo> = {
 };
 export const CLAPS_SOURCE = 'https://intocambodia.org/content/kuos-tro-loak-or-hit-the-coconut-shell-game';
 
+/** Played by two people at the same moment when they are on separate phones. The rest pass the turn back and forth. */
+export const isLive = (mode: GameModeId, variant: VariantId) =>
+  mode === 'kouh-traloak' ||
+  (variant === 'classic' && ['chol-chhoung', 'teanh-proat', 'chab-kon-khlaeng', 'lort-antaek'].includes(mode));
+
 /** Every mode is created the same way. Only the seed game waits, for its rigid-body solver. */
 export async function createSim(cfg: MatchConfig): Promise<Sim> {
   switch (cfg.mode) {
@@ -126,6 +132,7 @@ export async function createSim(cfg: MatchConfig): Promise<Sim> {
     case 'sdaech-chong':
       return new SdaechSim(cfg);
     case 'kouh-traloak':
+      if (cfg.live) return new DuoSim(cfg);
       return cfg.variant === 'race' ? new RaceSim(cfg) : new KouhSim(cfg);
     case 'lort-antaek':
       return cfg.variant === 'classic' ? new LortClassicSim(cfg) : new LortSim(cfg);

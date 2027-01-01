@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { AVATARS, type AvatarId, type Difficulty, type GameModeId, type Player, type VariantId } from '@/games/core/types';
-import { MODES } from '@/games/registry';
+import { isLive, MODES } from '@/games/registry';
+import { online as net } from '@/net/online';
 import { type CopyKey, modeKey } from '@/i18n';
 import { usePrefs } from '@/store/prefs';
 import { defaultPlayers, session, useSession } from '@/store/session';
@@ -10,7 +11,7 @@ import { Controls, Steps, variantKey } from './how';
 import { Icon } from './Icon';
 import { useT } from './hooks';
 
-export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
+export function Setup({ mode, local, online = false }: { mode: GameModeId; local: boolean; online?: boolean }) {
   const t = useT(),
     prefs = usePrefs(),
     info = MODES[mode],
@@ -27,6 +28,11 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
   const wear = (i: number, a: AvatarId) =>
     setPlayers((l) => l.map((x, k) => (k === i ? { ...x, avatar: a } : x.avatar === a ? { ...x, avatar: l[i].avatar } : x)));
   const go = () => {
+    if (online) {
+      net.ask(mode, variant, prefs.difficulty, prefs.assist);
+      session.overlay(null);
+      return;
+    }
     if (shown.some((p) => p.kind === 'human' && !p.displayName.trim())) {
       setErr(true);
       return;
@@ -50,7 +56,7 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
   return (
     <Dialog
       kind="sheet"
-      title={`${t(modeKey(mode, 'name'))}${local ? `: ${t('hub.local')}` : ''}`}
+      title={`${t(modeKey(mode, 'name'))}${local ? `: ${t('hub.local')}` : online ? `: ${t('net.together')}` : ''}`}
       onClose={() => session.overlay(null)}
     >
       <form
@@ -81,6 +87,9 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
               )}
             </p>
           </div>
+        )}
+        {online && variant !== 'challenges' && (
+          <p className="font-semibold">{t(isLive(mode, variant) ? 'net.atOnce' : 'net.turns')}</p>
         )}
         {local && (
           <div className="flex flex-col gap-3">
@@ -132,20 +141,20 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
             )}
           </div>
         )}
-        {!party && !(mode === 'sdaech-chong' && variant !== 'challenges') && (
+        {!party && !(mode === 'sdaech-chong' && (online || variant !== 'challenges')) && (
           <Segments<Difficulty>
             name="difficulty"
-            label={local ? t('setup.patternDifficulty') : t('setup.difficulty')}
+            label={local || online ? t('setup.patternDifficulty') : t('setup.difficulty')}
             value={prefs.difficulty}
             options={(['easy', 'normal', 'hard'] as const).map((v) => ({ v, label: t(`skill.${v}` as CopyKey) }))}
             onChange={(difficulty) => prefs.set({ difficulty })}
           />
         )}
-        {(!local || mode !== 'sdaech-chong') && (
+        {(mode !== 'sdaech-chong' || (!local && !online)) && (
           <details className="rounded-2xl border border-line px-4">
             <summary className="flex min-h-13 cursor-pointer items-center font-medium">{t('setup.more')}</summary>
             <div className="flex flex-col gap-3 pb-4">
-              {!local && (
+              {!local && !online && (
                 <div>
                   <p className="mb-2 font-medium">{t('setup.rival')}</p>
                   <Faces value={players[1].avatar} label={t('setup.rival')} not={players[0].avatar} onPick={(a) => wear(1, a)} />
@@ -159,7 +168,7 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
                   onChange={(assist) => prefs.set({ assist })}
                 />
               )}
-              {info.hasPractice && variant === 'main' && (
+              {info.hasPractice && !online && variant === 'main' && (
                 <Toggle label={t('setup.practice')} note={t('setup.practiceNote')} on={practice} onChange={setPractice} />
               )}
             </div>
@@ -171,8 +180,8 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
           </p>
         )}
         <button type="submit" className="btn btn-main btn-xl sticky bottom-3 w-full">
-          <Icon n="play" size={26} />
-          {t('setup.start')}
+          <Icon n={online ? 'two' : 'play'} size={26} />
+          {t(online ? 'net.askGo' : 'setup.start')}
         </button>
       </form>
     </Dialog>

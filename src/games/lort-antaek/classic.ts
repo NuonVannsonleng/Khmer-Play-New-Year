@@ -1,6 +1,8 @@
+import { cos } from '../core/dmath';
 import { BaseSim } from '../core/base';
 import { TAU, approach, clamp, lerp, type Rng, rng, wrapAngle } from '../core/rng';
-import { type Cmd, type Difficulty, type Handoff, type MatchConfig, STEP, type PlayerStats } from '../core/types';
+import { type Cmd, type Difficulty, type Handoff, type MatchConfig, STEP, type PlayerStats, type Tone } from '../core/types';
+import type { CopyKey } from '@/i18n/en';
 import { RULES as R, flight, gapAngle, heightAt } from './rules';
 
 /**
@@ -31,7 +33,7 @@ export const CLASSIC = {
   feint: { easy: 0.15, normal: 0.5, hard: 0.8 } as Record<Difficulty, number>,
 } as const;
 /** when the feet pass over the joined hands */
-export const crossAt = flight * ((CLASSIC.outer - R.ring * Math.cos(Math.PI / 8)) / (CLASSIC.outer - CLASSIC.inner));
+export const crossAt = flight * ((CLASSIC.outer - R.ring * cos(Math.PI / 8)) / (CLASSIC.outer - CLASSIC.inner));
 export interface LortClassicState {
   kind: 'classic';
   phase: 'ready' | 'roam' | 'crouch' | 'air' | 'in' | 'trip' | 'out';
@@ -99,8 +101,8 @@ export class LortClassicSim extends BaseSim<LortClassicState> {
   private turn(jumper: number) {
     const s = this.s;
     s.jumper = jumper;
-    s.player = this.local ? jumper : 0;
-    s.guard = !this.local && jumper !== 0 && !this.isBot(0);
+    s.player = this.local ? jumper : this.live ? 1 - jumper : 0;
+    s.guard = this.live || (!this.local && jumper !== 0 && !this.isBot(0));
     s.phase = 'ready';
     s.pt = 0;
     s.a = 0.3;
@@ -116,6 +118,10 @@ export class LortClassicSim extends BaseSim<LortClassicState> {
     this.hud.enabled = s.guard || !this.isBot(jumper);
     this.hud.scheme = s.guard ? 'guard' : 'circleJump';
     this.say(s.guard ? 'lort.c.guard' : 'lort.c.jump');
+    if (this.live) {
+      this.seat(jumper, 'circleJump', 'lort.c.jump');
+      this.seat(1 - jumper, 'guard', 'lort.c.guard');
+    }
     this.plan();
   }
   private plan() {
@@ -128,13 +134,14 @@ export class LortClassicSim extends BaseSim<LortClassicState> {
   }
   protected onInput(p: number, c: Cmd) {
     const s = this.s;
-    if (this.isBot(p) || p !== s.player) return;
-    if (c.t === 'down' || c.t === 'up') {
+    const jumps = this.live && p === s.jumper;
+    if (this.isBot(p) || (p !== s.player && !jumps)) return;
+    if ((c.t === 'down' || c.t === 'up') && (!this.live || jumps)) {
       if (c.k === 'left') this.held.l = c.t === 'down';
       if (c.k === 'right') this.held.r = c.t === 'down';
     }
     if (c.t !== 'down' || (c.k !== 'act' && c.k !== 'up')) return;
-    if (s.guard) {
+    if (s.guard && !jumps) {
       if (s.phase !== 'in' && s.phase !== 'trip' && s.phase !== 'out') this.raiseAll();
     } else if (s.phase === 'roam') this.leap();
     else this.buffered = this.t;
@@ -276,7 +283,7 @@ export class LortClassicSim extends BaseSim<LortClassicState> {
         G = 1 - J;
       this.stats[J].touched++;
       if (this.stats[G]) this.stats[G].stops++;
-      this.toast(s.guard ? 'lort.c.stop' : 'lort.c.touch', s.guard ? 'great' : 'bad');
+      this.news('lort.c.touch', 'bad', 'lort.c.stop', 'great');
       this.say(null);
       this.emit('touch', { p: J, i: s.gap });
       this.emit('roundEnd', { i: s.tries });
@@ -288,11 +295,22 @@ export class LortClassicSim extends BaseSim<LortClassicState> {
       s.y = 0;
       this.stats[s.jumper].ins++;
       this.award(`in${s.tries}`, s.jumper, 1);
-      this.toast(s.guard ? 'lort.c.botIn' : 'lort.c.in', s.guard ? 'bad' : 'great');
+      this.news('lort.c.in', 'great', 'lort.c.botIn', 'bad');
       this.emit('land', { p: s.jumper });
       this.emit('clear', { p: s.jumper, flag: true, i: s.gap });
       this.emit('roundEnd', { i: s.tries });
     }
+  }
+  /** The jumper and the ring hear about the same moment from their own side. */
+  private news(jump: CopyKey, a: Tone, ring: CopyKey, b: Tone) {
+    const s = this.s;
+    if (this.live) {
+      this.seat(s.jumper, 'none', null);
+      this.seat(1 - s.jumper, 'none', null);
+      this.tell(s.jumper, jump, a);
+      this.tell(1 - s.jumper, ring, b);
+    } else if (s.guard) this.toast(ring, b);
+    else this.toast(jump, a);
   }
   private after() {
     const s = this.s,
@@ -309,7 +327,7 @@ export class LortClassicSim extends BaseSim<LortClassicState> {
     this.turn(this.touched ? 1 - s.jumper : s.jumper);
   }
   private end() {
-    const a = this.stats[0],
+    const a = this.stats[this.viewer],
       sc = this.hud.scores;
     this.finish({
       scores: sc,

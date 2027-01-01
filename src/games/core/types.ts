@@ -36,6 +36,8 @@ export interface MatchConfig {
   practice: boolean;
   seed: number;
   /** separates a simulated rival's choices from the shared course */ botSeed?: number;
+  /** people on separate phones */ online?: boolean;
+  /** online, and both act at the same moment instead of taking turns */ live?: boolean;
 }
 export interface RoundResult {
   matchId: string;
@@ -120,6 +122,7 @@ export interface Hud {
   target: { who: number; score: number; live: boolean } | null;
   choices: number[] | null;
   extra: Params;
+  /** online, while someone else plays: who */ watching?: number;
 }
 export interface GameEvent {
   id: number;
@@ -153,6 +156,8 @@ export interface Sim<S = unknown> {
   readonly hud: Hud;
   readonly handoff: Handoff | null;
   readonly done: boolean;
+  /** whose eyes this device shows the match through. Never part of the match itself. */ viewer: number;
+  /** the controls and words for this device */ look(): Hud;
   input(player: number, cmd: Cmd): void;
   fixedStep(): GameEvent[];
   snapshot(): S;

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { AVATARS, type AvatarId, MODE_IDS, type GameModeId } from '@/games/core/types';
 import { MODES } from '@/games/registry';
 import { type CopyKey, modeKey, translate } from '@/i18n';
+import { online } from '@/net/online';
 import { usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Dialog } from './Dialog';
@@ -132,6 +133,7 @@ export function Friend() {
     [who, setWho] = useState<AvatarId>(seats[0].avatar);
   const go = () => {
     void session.become(who);
+    online.me();
     session.overlay(null);
   };
   return (

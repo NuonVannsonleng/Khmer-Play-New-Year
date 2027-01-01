@@ -1,3 +1,4 @@
+import { exp } from '../core/dmath';
 import { TAU, clamp, rng, type Rng } from '../core/rng';
 import { type Cmd, type Difficulty, STEP } from '../core/types';
 import { RULES as R, nearest } from './rules';
@@ -133,7 +134,7 @@ export class LeakClassicSim extends LeakSim {
     const d = this.cfg.difficulty;
     if (s.phase !== 'chase') {
       const was = s.angle;
-      s.speed += (R.jog * CLASSIC.walk - s.speed) * (1 - Math.exp(-9 * STEP));
+      s.speed += (R.jog * CLASSIC.walk - s.speed) * (1 - exp(-9 * STEP));
       s.angle += (s.speed * STEP) / R.path;
       if (s.phase === 'walk') {
         for (const f of this.fakes) if (was < f && s.angle >= f) this.emit('fake', { i: nearest(f).i });
@@ -158,7 +159,7 @@ export class LeakClassicSim extends LeakSim {
     const c = s.chaser!;
     if (this.isBot(s.player) && (this.footT < 0 || s.pt - this.footT > 0.2)) this.foot(s.nextFoot);
     const flee = RUN[d] * (this.cfg.assist ? 0.88 : 1);
-    s.speed += (flee - s.speed) * (1 - Math.exp(-4 * STEP));
+    s.speed += (flee - s.speed) * (1 - exp(-4 * STEP));
     s.angle += (s.speed * STEP) / R.path;
     this.run = Math.max(1.6, this.run - 0.95 * STEP);
     if (s.pt > CLASSIC.getUp) c.angle += (this.run * STEP) / R.path;

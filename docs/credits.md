@@ -6,7 +6,7 @@
 
 **Fonts.** Outfit and Kantumruy Pro, both under the SIL Open Font License 1.1. Texts: [Outfit](licences/Outfit-OFL.txt), [Kantumruy Pro](licences/Kantumruy-Pro-OFL.txt). They are bundled, not fetched from another site.
 
-**Code libraries in the shipped game.** Next.js, React, Three.js, React Three Fiber, Zustand, meshoptimizer (MIT) and Rapier (Apache-2.0). Their licences ship in `node_modules`.
+**Code libraries in the shipped game.** Next.js, React, Three.js, React Three Fiber, Zustand, meshoptimizer, PeerJS (MIT) and Rapier (Apache-2.0). Their licences ship in `node_modules`.
 
 **References.** The pages listed in [research.md](research.md) were read, not copied. No text or pictures from them are included.
 

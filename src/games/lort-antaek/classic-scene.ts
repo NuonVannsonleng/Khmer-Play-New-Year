@@ -77,6 +77,11 @@ export const classicView: ViewFactory<LortClassicSim> = async (ctx, sim) => {
   setup(sim.snapshot().jumper);
   sync();
   Object.assign(p0, p1);
+  /** is the person looking at this screen part of the ring? */
+  const guarding = () => {
+    const s = sim.snapshot();
+    return sim.cfg.live ? s.jumper !== sim.viewer : s.guard;
+  };
   return {
     tick() {
       Object.assign(p0, p1);
@@ -115,7 +120,8 @@ export const classicView: ViewFactory<LortClassicSim> = async (ctx, sim) => {
       }
     },
     update(dt, alpha) {
-      const s = sim.snapshot();
+      const s = sim.snapshot(),
+        ringSide = guarding();
       if (s.jumper !== who) {
         setup(s.jumper);
         sync();
@@ -153,11 +159,11 @@ export const classicView: ViewFactory<LortClassicSim> = async (ctx, sim) => {
       });
       const g = s.phase === 'air' ? s.gap : nearGap(s.a),
         open = s.arms[g] < R.rest + 0.05;
-      gate.visible = !s.guard && (s.phase === 'roam' || s.phase === 'air');
+      gate.visible = !ringSide && (s.phase === 'roam' || s.phase === 'air');
       pt(gapAngle(g), midR, 0.016, gate.position);
       (gate.material as THREE.MeshBasicMaterial).color.set(open ? '#f3c862' : '#c83e37');
       gate.scale.setScalar(open ? 1.12 : 0.9);
-      const me = s.guard ? ring[0].pos : runner.pos;
+      const me = ringSide ? ring[0].pos : runner.pos;
       you.visible = !sim.done && s.phase !== 'in' && s.phase !== 'air';
       you.position.set(me.x, 0.0155, me.z);
       blob.visible = y > 0.02;
@@ -166,8 +172,8 @@ export const classicView: ViewFactory<LortClassicSim> = async (ctx, sim) => {
       runner.update(dt);
       runner.joint('head', look);
       // the ring's own side is filmed from across, so the jumper always faces the camera while you guard
-      const want = s.guard ? a + Math.PI * 0.82 : a + 0.22;
-      yaw += wrapAngle(want - yaw) * damp(s.guard ? 1.8 : 3.2, dt);
+      const want = ringSide ? a + Math.PI * 0.82 : a + 0.22;
+      yaw += wrapAngle(want - yaw) * damp(ringSide ? 1.8 : 3.2, dt);
       at.lerp(t.set(runner.pos.x * 0.34, 0.62, runner.pos.z * 0.34), damp(4, dt));
     },
     shot(portrait): Shot {

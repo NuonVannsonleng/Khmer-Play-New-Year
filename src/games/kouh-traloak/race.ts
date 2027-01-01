@@ -1,3 +1,4 @@
+import { sq } from '../core/dmath';
 import { BaseSim } from '../core/base';
 import { clamp, type Rng, rng } from '../core/rng';
 import { type Cmd, type Difficulty, type Handoff, type MatchConfig, STEP, type PlayerStats } from '../core/types';
@@ -31,7 +32,7 @@ const fresh = (): Track => ({
   steps: 0,
 });
 /** What one step costs: gentle at an easy pace, steep when rushed. */
-export const stepCost = (gap: number) => RACE.cost * (RACE.easy / Math.max(0.09, gap)) ** 2;
+export const stepCost = (gap: number) => RACE.cost * sq(RACE.easy / Math.max(0.09, gap));
 
 export class RaceSim extends BaseSim<KouhState> {
   readonly claps = false;

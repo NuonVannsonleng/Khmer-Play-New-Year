@@ -52,6 +52,57 @@ export interface VillageHooks {
   reduced(): boolean;
   moved(): void;
 }
+/** someone walking here from another phone */
+interface Folk {
+  name: string;
+  avatar: AvatarId;
+  on: boolean;
+  actor: Actor | null;
+  sprite: THREE.Sprite;
+  tag(name: string): void;
+  at: THREE.Vector3 | null;
+  to: [number, number, number, number, number] | null;
+  air: boolean;
+}
+function nameTag(name: string) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, toneMapped: false }));
+  sprite.renderOrder = 20;
+  let now = name;
+  const draw = () => {
+    const x = c.getContext('2d')!;
+    let size = 62;
+    do x.font = `700 ${size}px "Outfit Variable", "Kantumruy Pro", sans-serif`;
+    while (x.measureText(now).width > 430 && (size -= 3) > 24);
+    const w = Math.min(500, x.measureText(now).width + 64);
+    x.clearRect(0, 0, 512, 128);
+    x.fillStyle = '#1f3a5f';
+    x.beginPath();
+    x.roundRect(256 - w / 2, 12, w, 104, 34);
+    x.fill();
+    x.fillStyle = '#fff';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillText(now, 256, 67);
+    tex.needsUpdate = true;
+  };
+  const write = (n: string) => {
+    now = n;
+    draw();
+    void Promise.all([
+      document.fonts.load('700 40px "Outfit Variable"', 'Name'),
+      document.fonts.load('700 40px "Kantumruy Pro"', 'ឈ្មោះ'),
+    ])
+      .then(draw)
+      .catch(() => {});
+  };
+  write(name);
+  return { sprite, write };
+}
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The village you walk around in between games. Eight friends each look after one game. */
@@ -73,6 +124,7 @@ export class Village {
   private t = 0;
   private airborne = false;
   private token = 0;
+  /** people from other phones */ private folk = new Map<number, Folk>();
   private ray = new THREE.Raycaster();
   constructor(
     private world: World,
@@ -130,6 +182,94 @@ export class Village {
         this.relabel(this.label.locale, this.label.done);
       }),
     );
+  }
+  /** Show exactly these people. Models arrive one by one. */
+  people(list: { id: number; name: string; avatar: AvatarId; on: boolean }[]) {
+    for (const [id, f] of this.folk) {
+      const m = list.find((x) => x.id === id);
+      if (!m || m.avatar !== f.avatar) this.part(id);
+    }
+    for (const m of list) {
+      const f = this.folk.get(m.id);
+      if (f) {
+        f.on = m.on;
+        if (f.name !== m.name) f.tag(m.name);
+        continue;
+      }
+      const x = nameTag(m.name),
+        n: Folk = { ...m, actor: null, sprite: x.sprite, tag: () => {}, at: null, to: null, air: false };
+      n.tag = (name) => {
+        n.name = name;
+        x.write(name);
+      };
+      this.folk.set(m.id, n);
+      void this.hooks
+        .make(m.avatar, false)
+        .then((a) => {
+          if (this.folk.get(m.id) !== n) return a.dispose();
+          n.actor = a;
+          a.mood = 'grin';
+          a.group.visible = n.sprite.visible = false;
+          a.idle(0);
+          this.root.add(a.group, n.sprite);
+        })
+        .catch((e) => console.error(e));
+    }
+  }
+  private part(id: number) {
+    const f = this.folk.get(id);
+    if (!f) return;
+    this.folk.delete(id);
+    f.actor?.dispose();
+    f.sprite.removeFromParent();
+    f.sprite.material.map?.dispose();
+    f.sprite.material.dispose();
+  }
+  /** Where the others are now: x, y, z, direction, speed. */
+  move(list: [number, [number, number, number, number, number]][]) {
+    for (const [id, p] of list) {
+      const f = this.folk.get(id);
+      if (f) f.to = p;
+    }
+  }
+  private friends(dt: number, me: THREE.Vector3) {
+    const c = this.cam,
+      k = damp(9, dt);
+    for (const f of this.folk.values()) {
+      const a = f.actor,
+        to = f.to;
+      if (!a || !to) continue;
+      const [x, y, z, yaw, sp] = to;
+      if (!f.at || Math.hypot(f.at.x - x, f.at.z - z) > 4) {
+        f.at = v3(x, y, z);
+        a.teleport(x, z, yaw, y);
+        a.group.visible = f.sprite.visible = true;
+      }
+      const was = Math.hypot(x - f.at.x, z - f.at.z);
+      f.at.lerp(v3(x, y, z), k);
+      a.pos.copy(f.at);
+      a.turnTo(yaw, dt, 11);
+      const air = y > 0.05 || f.at.y > 0.12;
+      if (air !== f.air) {
+        f.air = air;
+        if (air) a.play('jumpAir', { fade: 0.1, restart: true });
+        else a.play('land', { fade: 0.06, restart: true });
+      } else if (!air) {
+        if (sp > 0.25 || was > 0.12) a.walk(0.14);
+        else if (a.current === 'walk' || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
+      }
+      a.lookAt = f.at.distanceTo(me) < 4 ? me.clone() : null;
+      a.update(dt);
+      // the name stays readable from across the yard
+      const d = Math.hypot(
+          f.at.x - c.at.x - Math.sin(c.yaw) * c.dist * Math.cos(c.pitch),
+          f.at.z - c.at.z - Math.cos(c.yaw) * c.dist * Math.cos(c.pitch),
+        ),
+        s = Math.max(0.34, Math.min(1.1, d * 0.052));
+      f.sprite.scale.set(s * 4, s, 1);
+      f.sprite.position.set(f.at.x, f.at.y + 1.72 + s * 0.45, f.at.z);
+      f.sprite.material.opacity = f.on ? 1 : 0.45;
+    }
   }
   private solids(): Solid[] {
     return SPOT_LIST.flatMap((s) => [
@@ -519,6 +659,7 @@ export class Village {
     }
     a.lookAt = look;
     a.update(dt);
+    this.friends(dt, head);
     // guides
     const g = this.heading ? SPOTS[this.heading] : null;
     this.arrow.visible = !!g && this.near !== this.heading;
@@ -546,6 +687,7 @@ export class Village {
     this.player?.dispose();
     this.places.forEach((p) => this.drop(p));
     this.places = [];
+    [...this.folk.keys()].forEach((id) => this.part(id));
     disposeTree(this.root);
   }
 }

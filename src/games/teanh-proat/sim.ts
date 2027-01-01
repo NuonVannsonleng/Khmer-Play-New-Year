@@ -1,3 +1,4 @@
+import { exp } from '../core/dmath';
 import { BaseSim } from '../core/base';
 import { clamp } from '../core/rng';
 import { type Cmd, type Handoff, STEP, type PlayerStats } from '../core/types';
@@ -15,6 +16,7 @@ export interface TeanhState {
   surge: number;
   botSurge: number;
   next: 'left' | 'right';
+  /** the other person's next foot, when two pull at once */ next2?: 'left' | 'right';
   lastPull: number;
   lastQ: number;
   botPull: number;
@@ -203,7 +205,7 @@ export class TeanhSim extends BaseSim<TeanhState> {
       }
       this.emit('pull', { p: 1, v: p.q });
     }
-    s.vel *= Math.exp(-R.drag * STEP);
+    s.vel *= exp(-R.drag * STEP);
     s.marker = clamp(s.marker + s.vel * STEP, -R.line, R.line);
     this.meters();
     if (Math.abs(s.marker) >= R.line || s.time >= R.time) this.over();

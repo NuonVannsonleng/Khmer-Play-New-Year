@@ -79,6 +79,14 @@ npx tsx tools/publish.ts                        # builds the web version and put
 
 Browser scripts use the Chrome already installed on the computer. Set `BASE` to test another address. Adding `?debug` to the page address exposes the camera and session in the console.
 
-## Local play now, online play later
+## Playing with friends
 
-There is no online play. "Pass & play" means one shared device. The rules already take plain command objects and return plain snapshots, so a room server could drive them, but no server, room code or sync exists and the interface does not pretend otherwise.
+**One device.** "With a friend" passes one phone or computer between two people (up to six in King's Challenges).
+
+**Separate phones.** Press **Play online**, make a room, and send the link or the five-letter code. Up to six people walk around the same village. Whoever steps into a circle and presses **Play together** invites the others.
+
+- The browsers connect directly to each other ([PeerJS](https://peerjs.com), WebRTC). The free PeerJS service only introduces them, and public STUN servers help them find a route. There is no game server and nothing is stored.
+- Because the connection is direct, devices in a room can learn each other's internet address, as in a call. Share room codes with people you know.
+- Some mobile networks block direct connections. A relay (TURN) server fixes that. Set `NEXT_PUBLIC_RELAY` to a JSON ICE server entry when building if you have one.
+- The room lives on the phone of whoever made it, and closes when that page closes.
+- Every phone runs the same fixed-step game and only button presses travel. Chol Chhoung, Teanh Proat, Chab Kon Khlaeng and Lort Antaek (Classic) and every shell game are played at the same moment. The others take turns while friends watch.

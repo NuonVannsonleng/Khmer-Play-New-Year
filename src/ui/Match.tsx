@@ -20,7 +20,9 @@ const TONE = {
   info: 'bg-indigo text-white',
 } as const;
 function Seat({ p, i, hud, many }: { p: Player; i: number; hud: Hud; many: boolean }) {
-  const small = useMedia('(max-width: 480px)'),
+  const t = useT(),
+    me = useSession((s) => s.me),
+    small = useMedia('(max-width: 480px)'),
     active = hud.turn === i,
     score = num(hud.scores[i] ?? 0);
   return (
@@ -33,7 +35,7 @@ function Seat({ p, i, hud, many }: { p: Player; i: number; hud: Hud; many: boole
         <span
           className={`block truncate text-[15px] leading-snug font-medium ${many ? 'max-w-16' : 'max-w-[76px] max-sm:text-xs sm:max-w-40'}`}
         >
-          {p.displayName}
+          {me === i ? t('setup.you') : p.displayName}
         </span>
         <span key={score} className="flip block text-[28px] leading-none font-bold tabular-nums max-sm:text-2xl">
           {score}
@@ -168,8 +170,17 @@ function Play({ hud }: { hud: Hud }) {
     cfg = useSession((s) => s.cfg)!,
     status = useSession((s) => s.status),
     count = useSession((s) => s.count),
+    waiting = useSession((s) => s.waiting),
     short = useMedia('(max-height: 480px)'),
     wide = useMedia('(min-width: 761px)');
+  // online: who we are waiting for, or who we are watching
+  const other = waiting ?? hud.watching,
+    caption =
+      other !== undefined
+        ? t(waiting !== null ? 'net.waiting' : 'net.watch', { name: cfg.players[other]?.displayName ?? '' })
+        : hud.caption
+          ? say(t, hud.caption, cfg.players)
+          : null;
   const lanes = hud.scheme === 'beats' || hud.scheme === 'clap',
     T = hud.toast,
     [go, setGo] = useState(false),
@@ -195,11 +206,7 @@ function Play({ hud }: { hud: Hud }) {
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col [&_button]:pointer-events-auto [&_[data-stick]]:pointer-events-auto [&_input]:pointer-events-auto">
       <Top hud={hud} />
       <div className="mt-2 flex flex-col items-center gap-1.5 px-3 text-center">
-        {hud.caption && (
-          <p className="hud-card max-w-lg px-5 py-2 text-lg leading-snug font-semibold max-sm:text-base">
-            {say(t, hud.caption, cfg.players)}
-          </p>
-        )}
+        {caption && <p className="hud-card max-w-lg px-5 py-2 text-lg leading-snug font-semibold max-sm:text-base">{caption}</p>}
         {hud.target && (
           <p className="hud-card px-3 py-0.5 text-[13px]">
             {t('hud.beat')}: <b className="tabular-nums">{num(hud.target.score)}</b>
@@ -207,7 +214,10 @@ function Play({ hud }: { hud: Hud }) {
         )}
         {T && (
           <div key={T.id} className="gone">
-            <p className={`pop rounded-2xl px-5 py-2 text-xl font-bold ${TONE[T.tone]}`}>{say(t, T, cfg.players)}</p>
+            <p className={`pop rounded-2xl px-5 py-2 text-xl font-bold ${TONE[T.tone]}`}>
+              {hud.watching !== undefined && `${cfg.players[hud.watching].displayName}: `}
+              {say(t, T, cfg.players)}
+            </p>
           </div>
         )}
       </div>
@@ -242,7 +252,7 @@ function Play({ hud }: { hud: Hud }) {
         <Pads hud={hud} />
       </div>
       <p className="sr-only" role="status" aria-live="polite">
-        {hud.caption ? say(t, hud.caption, cfg.players) : ''}
+        {caption ?? ''}
       </p>
       <p className="sr-only" role="status" aria-live="polite">
         {T ? say(t, T, cfg.players) : ''}
@@ -274,12 +284,12 @@ function Curtain() {
         <div className="flex flex-col items-center gap-3 p-6">
           <Face id={p.avatar} size={104} />
           <h2 id="hand-title" className="text-2xl font-bold">
-            {t('handoff.title', { name })}
+            {t(cfg.online ? 'net.yourGo' : 'handoff.title', { name })}
           </h2>
           <p>{t(h.note)}</p>
-          {h.secret && <p className="text-soft">{t('handoff.private', { name })}</p>}
+          {h.secret && !cfg.online && <p className="text-soft">{t('handoff.private', { name })}</p>}
           <button ref={b} className="btn btn-main mt-2 w-full text-lg" onClick={() => session.acceptHandoff()}>
-            {t('handoff.ready', { name })}
+            {t(cfg.online ? 'net.goNow' : 'handoff.ready', { name })}
           </button>
           <button className="btn btn-quiet btn-sm" onClick={() => session.overlay({ kind: 'confirm', what: 'exit' })}>
             {t('match.exit')}
@@ -291,11 +301,13 @@ function Curtain() {
 }
 function Paused() {
   const t = useT(),
-    { hiddenPause, cfg } = useSession(),
+    { hiddenPause, cfg, me } = useSession(),
+    rest = cfg?.players.filter((_, i) => i !== me).map((p) => p.displayName),
     sound = usePrefs((s) => s.sound);
   const row = 'btn btn-line w-full';
   return (
     <Dialog kind="sheet" title={t('match.paused')} onClose={() => session.resume()}>
+      {cfg?.online && <p className="mb-3 font-medium">{t('net.menuNote', { name: rest!.join(', ') })}</p>}
       {hiddenPause && <p className="mb-3 text-soft">{t('match.pausedHidden')}</p>}
       <div className="flex flex-col gap-2">
         <button className="btn btn-main w-full text-lg" autoFocus onClick={() => session.resume()}>
@@ -314,10 +326,12 @@ function Paused() {
           <Icon n={sound ? 'sound' : 'mute'} size={20} />
           {t(sound ? 'nav.soundOff' : 'nav.soundOn')}
         </button>
-        <button className={row} onClick={() => session.overlay({ kind: 'confirm', what: 'restart' })}>
-          <Icon n="restart" size={20} />
-          {t('match.restart')}
-        </button>
+        {!cfg?.online && (
+          <button className={row} onClick={() => session.overlay({ kind: 'confirm', what: 'restart' })}>
+            <Icon n="restart" size={20} />
+            {t('match.restart')}
+          </button>
+        )}
         <button className={row} onClick={() => session.overlay({ kind: 'confirm', what: 'exit' })}>
           <Icon n="exit" size={20} />
           {t('match.exit')}
@@ -344,7 +358,7 @@ export function Confirm({ what }: { what: 'exit' | 'restart' }) {
 }
 function Results() {
   const t = useT(),
-    { outcome: o, cfg, newBest, earned } = useSession(),
+    { outcome: o, cfg, newBest, earned, me, again } = useSession(),
     h = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     h.current?.focus();
@@ -352,11 +366,15 @@ function Results() {
   if (!o || !cfg) return null;
   const P = cfg.players,
     humans = P.filter((p) => p.kind === 'human').length,
-    w = o.winners[0];
+    self = me ?? (humans === 1 && P[0].kind === 'human' ? 0 : null),
+    w = o.winners[0],
+    asked = me !== null && again.includes(me),
+    missing = P.filter((_, i) => i !== me && !again.includes(i)).map((p) => p.displayName),
+    keen = P.filter((_, i) => i !== me && again.includes(i)).map((p) => p.displayName);
   const title = o.tie
     ? t('result.draw')
-    : humans === 1 && P[0].kind === 'human'
-      ? w === 0
+    : self !== null
+      ? w === self
         ? t('result.youWin')
         : t('result.youLose', { name: P[w]?.displayName ?? '' })
       : t('result.win', { name: P[w]?.displayName ?? '' });
@@ -415,15 +433,22 @@ function Results() {
           {t(o.tip)}
         </p>
         <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-2 border-t border-line bg-page px-5 py-3">
-          <button className="btn btn-main w-full text-lg" onClick={() => session.restart()}>
+          {me !== null && (asked || keen.length > 0) && (
+            <p role="status" className="text-center font-semibold">
+              {asked ? t('net.againWait', { name: missing.join(', ') }) : t('net.againAsk', { name: keen.join(', ') })}
+            </p>
+          )}
+          <button className="btn btn-main btn-lg w-full" disabled={asked} onClick={() => session.restart()}>
             <Icon n="restart" size={20} />
             {t('result.again')}
           </button>
           <div className="flex flex-wrap gap-2">
-            <button className="btn btn-line flex-1" onClick={() => session.next()}>
-              {t('result.next', { game: t(modeKey(next, 'name')) })}
-            </button>
-            <button className="btn btn-line" onClick={() => session.exit()}>
+            {me === null && (
+              <button className="btn btn-line flex-1" onClick={() => session.next()}>
+                {t('result.next', { game: t(modeKey(next, 'name')) })}
+              </button>
+            )}
+            <button className={`btn btn-line ${me === null ? '' : 'flex-1'}`} onClick={() => session.exit()}>
               {t('result.hub')}
             </button>
           </div>
@@ -442,6 +467,7 @@ export function Match() {
   useEffect(() => {
     audio.mute(!sound);
   }, [sound]);
+  const joining = useSession((s) => s.me !== null && s.hud !== null);
   if (demoing) return null;
   return (
     <div className="in-match fixed inset-0 z-[31] pointer-events-none [&>*]:pointer-events-auto">
@@ -453,6 +479,11 @@ export function Match() {
             alt={t(modeKey(useSession.getState().selected, 'name'))}
             className="max-h-[56vh] max-w-[76vw] object-contain"
           />
+          {joining && (
+            <p role="status" className="absolute inset-x-4 bottom-[max(9vh,24px)] text-center text-lg font-semibold text-white">
+              {t('net.getting')}
+            </p>
+          )}
         </div>
       )}
       {status === 'error' && (

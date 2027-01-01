@@ -269,7 +269,8 @@ export const createView: ViewFactory<CholSim | CholClassicSim> = async (ctx, sim
       ctx.world.wind.set(0.3, s.wind * 0.55 || 0.12);
       all.forEach((a) => a.update(dt));
       ball.update(dt, ctx.world.wind);
-      const aim = s.phase === 'aim' && s.preview && s.charging && s.aim.power > 0.02;
+      const aim =
+        s.phase === 'aim' && s.preview && (!sim.cfg.live || s.thrower === sim.viewer) && s.charging && s.aim.power > 0.02;
       if (aim) {
         const b = launch(s.side, s.from ?? 0, s.aim),
           lx = s.side * R.court,
@@ -282,7 +283,7 @@ export const createView: ViewFactory<CholSim | CholClassicSim> = async (ctx, sim
         dots.hide();
         ring.visible = fill.visible = false;
       }
-      const warn = s.phase === 'flight' && s.landZ !== null && !sim.isBot(s.catcher);
+      const warn = s.phase === 'flight' && s.landZ !== null && (sim.cfg.live ? s.catcher === sim.viewer : !sim.isBot(s.catcher));
       lane.visible = warn;
       if (warn) {
         (lane.material as THREE.MeshBasicMaterial).color.set(s.danger ? '#c83e37' : '#f3c862');
@@ -297,7 +298,8 @@ export const createView: ViewFactory<CholSim | CholClassicSim> = async (ctx, sim
       const q = sim.snapshot();
       if (q.mateZ) {
         // stand behind the person holding the controls, so left is left
-        const d = sim.local && sim.hud.turn === 1 ? 1 : -1;
+        // a friend watching from another phone stays on their own side
+        const d = sim.cfg.live ? (sim.viewer === 1 ? 1 : -1) : sim.local && sim.hud.turn === 1 ? 1 : -1;
         return {
           at: v3(d * (portrait ? 0.9 : 1.3), portrait ? 1.25 : 0.75, 0),
           yaw: (d * Math.PI) / 2,

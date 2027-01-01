@@ -1,5 +1,6 @@
 import type { CopyKey } from '@/i18n/en';
-import type { Cmd, GameEvent, Handoff, Hud, MatchConfig, Msg, Outcome, Params, Sim, Tone } from './types';
+import { copy } from './state';
+import type { Cmd, GameEvent, Handoff, Hud, MatchConfig, Msg, Outcome, Params, Scheme, Sim, Tone } from './types';
 
 const freshHud = (n: number): Hud => ({
   practice: false,
@@ -32,6 +33,8 @@ export abstract class BaseSim<S> implements Sim<S> {
   private tid = 0;
   private scored = new Set<string>();
   protected result: Outcome | null = null;
+  viewer = 0;
+  /** live matches: what each person sees instead of the shared interface */ protected seats: Partial<Hud>[] = [];
   constructor(readonly cfg: MatchConfig) {
     this.hud = freshHud(cfg.players.length);
   }
@@ -43,7 +46,38 @@ export abstract class BaseSim<S> implements Sim<S> {
   }
   /** True for a shared-device match, where control passes between people. */
   get local() {
-    return this.cfg.players.filter((p) => p.kind === 'human').length > 1;
+    return !this.cfg.live && this.cfg.players.filter((p) => p.kind === 'human').length > 1;
+  }
+  /** Two people on two phones, both acting at once. */
+  get live() {
+    return !!this.cfg.live;
+  }
+  look(): Hud {
+    const h = this.hud,
+      me = this.viewer;
+    if (!this.cfg.online) return h;
+    if (this.live) return { ...h, turn: me, ...this.seats[me] };
+    if (h.turn === me || this.done) return h;
+    // somebody else's turn: no buttons, and nothing they are meant to keep secret
+    return { ...h, watching: h.turn, enabled: false, scheme: 'none', caption: null, choices: null, meters: [], time: null };
+  }
+  /** One person's controls and instruction in a live match. */
+  protected seat(i: number, scheme: Scheme, caption: CopyKey | null, more: Partial<Hud> = {}) {
+    const on = scheme !== 'none';
+    this.seats[i] = { ...this.seats[i], scheme, enabled: on, caption: caption ? { k: caption } : null, ...more };
+  }
+  protected tell(i: number, k: CopyKey, tone: Tone, p?: Params) {
+    this.seats[i] = { ...this.seats[i], toast: { k, p, tone, id: ++this.tid } };
+  }
+  /** Everything that decides what happens next, as plain data. */
+  save(): unknown {
+    const { cfg, viewer, ...rest } = this as Record<string, unknown>;
+    void cfg;
+    void viewer;
+    return copy(rest);
+  }
+  load(saved: unknown) {
+    Object.assign(this, copy(saved));
   }
   protected emit(type: string, d: Omit<GameEvent, 'id' | 'tick' | 'type'> = {}) {
     this.events.push({ id: ++this.eid, tick: this.tick, type, ...d });
@@ -116,6 +150,7 @@ export abstract class BaseSim<S> implements Sim<S> {
     this.done = true;
     this.hud.scheme = 'none';
     this.hud.enabled = false;
+    this.seats = this.seats.map((s) => ({ ...s, scheme: 'none', enabled: false, caption: null }));
     this.emit('matchEnd', { p: best });
   }
   reset() {
@@ -126,6 +161,7 @@ export abstract class BaseSim<S> implements Sim<S> {
     this.events = [];
     this.scored.clear();
     this.result = null;
+    this.seats = [];
     this.init();
   }
   dispose() {

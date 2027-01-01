@@ -1,3 +1,4 @@
+import { hypot, sin } from '../core/dmath';
 import { BaseSim } from '../core/base';
 import { approach, clamp, type Rng, rng } from '../core/rng';
 import { type Cmd, type Handoff, STEP, type PlayerStats } from '../core/types';
@@ -177,7 +178,7 @@ export class CholSim extends BaseSim<CholState> {
         this.lock();
       }
     } else if (c.t === 'drag') {
-      const d = Math.hypot(c.x, c.y);
+      const d = hypot(c.x, c.y);
       if (c.phase === 'cancel' || (c.phase === 'end' && d < 0.28)) {
         s.charging = false;
         s.aim.power = 0;
@@ -225,7 +226,7 @@ export class CholSim extends BaseSim<CholState> {
     s.landZ = c ? c.b.z : null;
     if (this.isBot(s.catcher))
       this.plan = planCatch(this.bot, this.cfg.difficulty, s.ball, s.wind, s.side * (R.court - R.handFront));
-    this.emit('launch', { p: s.thrower, x: s.ball.x, y: s.ball.y, z: s.ball.z, v: Math.hypot(s.ball.vx, s.ball.vy) });
+    this.emit('launch', { p: s.thrower, x: s.ball.x, y: s.ball.y, z: s.ball.z, v: hypot(s.ball.vx, s.ball.vy) });
   }
   protected step() {
     const s = this.s,
@@ -294,7 +295,7 @@ export class CholSim extends BaseSim<CholState> {
         continue;
       }
       if (this.isBot(c)) {
-        if (s.phase === 'aim') s.catchZ[i] = approach(s.catchZ[i], Math.sin(this.t * 1.25 + this.cfg.seed) * 0.75, 1.1 * STEP);
+        if (s.phase === 'aim') s.catchZ[i] = approach(s.catchZ[i], sin(this.t * 1.25 + this.cfg.seed) * 0.75, 1.1 * STEP);
         else if (s.phase === 'flight' && this.plan && s.pt > this.plan.at) {
           s.catchZ[i] = approach(s.catchZ[i], this.plan.z, R.move * this.plan.speed * STEP);
           if (s.pt >= this.plan.press && !this.pressed.length) this.hands(0);

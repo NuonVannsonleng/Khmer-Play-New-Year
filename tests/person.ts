@@ -80,7 +80,7 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
     if (s.phase === 'pull' && n !== m.beat) {
       m.beat = n;
       m.jit = (rnd() - 0.5) * 0.5;
-      if (rnd() > 0.06) o.tap.push(s.next);
+      if (rnd() > 0.06) o.tap.push(h.turn === 1 && s.next2 ? s.next2 : s.next);
     }
   } else if (mode === 'leak-kanseng') {
     if (h.scheme === 'sprint') {

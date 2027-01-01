@@ -117,7 +117,7 @@ export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, s
     events(ev) {
       for (const e of ev) {
         if (e.type === 'pull') pw[e.p!] = Math.max(pw[e.p!], 0.55 + e.v! * 0.45);
-        else if (e.type === 'slip') team[0].slip = 1;
+        else if (e.type === 'slip') team[(e.p ?? 0) * 4].slip = 1;
         else if (e.type === 'surge' || e.type === 'botSurge') {
           const s = e.type === 'surge' ? -1 : 1;
           team

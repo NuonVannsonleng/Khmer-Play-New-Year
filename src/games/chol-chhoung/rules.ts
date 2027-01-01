@@ -1,3 +1,4 @@
+import { atan2, cos, sin } from '../core/dmath';
 import { clamp, lerp } from '../core/rng';
 import { STEP } from '../core/types';
 
@@ -54,14 +55,14 @@ export function launch(side: 1 | -1, fromZ: number, aim: Aim): Ball {
     e = (clamp(aim.elev, RULES.elevMin, RULES.elevMax) * Math.PI) / 180,
     v = lerp(RULES.vMin, RULES.vMax, clamp(aim.power, 0, 1.6)),
     dist = RULES.lineX + RULES.court - 0.43,
-    yaw = Math.atan2(aim.z - fromZ, dist);
+    yaw = atan2(aim.z - fromZ, dist);
   return {
     x: p.x,
     y: p.y,
     z: fromZ,
-    vx: side * v * Math.cos(e) * Math.cos(yaw),
-    vy: v * Math.sin(e),
-    vz: v * Math.cos(e) * Math.sin(yaw),
+    vx: side * v * cos(e) * cos(yaw),
+    vy: v * sin(e),
+    vz: v * cos(e) * sin(yaw),
   };
 }
 /** One solver for the dotted preview, the bots and live flight. wind is a sideways acceleration in m/s². */

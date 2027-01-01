@@ -203,7 +203,7 @@ export const createView: ViewFactory<ChabSim> = async (ctx, sim) => {
         a.update(dt);
         prev = a;
       });
-      const mine = s.henOf === s.player ? hen : hawk;
+      const mine = s.henOf === (sim.cfg.live ? sim.viewer : s.player) ? hen : hawk;
       you.visible = live;
       you.position.set(mine.pos.x, 0.0145, mine.pos.z);
       tailRing.visible = live;

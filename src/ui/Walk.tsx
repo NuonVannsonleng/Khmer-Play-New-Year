@@ -9,6 +9,8 @@ import { control } from '@/village/control';
 import { Face } from './Dialog';
 import { Names } from './Games';
 import { Icon, Knot } from './Icon';
+import { RoomButton } from './Room';
+import { useNet } from '@/net/online';
 import { useT } from './hooks';
 import { asset } from '@/url';
 
@@ -150,8 +152,9 @@ function Join() {
   const t = useT(),
     near = useSession((s) => s.near),
     touch = useSession((s) => s.input === 'touch');
+  const friends = useNet((s) => s.status === 'in' && (s.room?.members.length ?? 0) > 1);
   if (!near) return null;
-  const open = (local: boolean) => session.overlay({ kind: 'setup', mode: near, local });
+  const open = (local: boolean, online = false) => session.overlay({ kind: 'setup', mode: near, local, online });
   return (
     <section key={near} aria-label={t(modeKey(near, 'name'))} className="join pop">
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -163,18 +166,18 @@ function Join() {
         <p className="mt-0.5 text-[15px] leading-snug">{t(modeKey(near, 'card'))}</p>
       </div>
       <div className="join-btns">
-        <button className="btn btn-main btn-xl" onClick={() => open(false)}>
-          <Icon n="play" size={26} />
-          {t('walk.play')}
+        <button className="btn btn-main btn-xl" onClick={() => open(false, friends)}>
+          <Icon n={friends ? 'two' : 'play'} size={26} />
+          {t(friends ? 'net.together' : 'walk.play')}
           {!touch && (
             <kbd aria-hidden className="key key-on">
               E
             </kbd>
           )}
         </button>
-        <button className="btn btn-two btn-lg" onClick={() => open(true)}>
-          <Icon n="two" size={24} />
-          {t('hub.local')}
+        <button className="btn btn-two btn-lg" onClick={() => open(!friends)}>
+          <Icon n={friends ? 'play' : 'two'} size={24} />
+          {t(friends ? 'net.solo' : 'hub.local')}
         </button>
       </div>
     </section>
@@ -239,6 +242,7 @@ export function Walk() {
             </span>
           </span>
         </button>
+        <RoomButton />
         <button className="tool" aria-label={t('walk.change')} onClick={() => session.overlay({ kind: 'friend' })}>
           <Face id={seats[0].avatar} size={44} />
         </button>

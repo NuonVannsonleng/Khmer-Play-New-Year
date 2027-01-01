@@ -1,3 +1,4 @@
+import { cos, hypot, sin } from '../core/dmath';
 import { BaseSim } from '../core/base';
 import { approach, clamp, type Rng, rng } from '../core/rng';
 import { type Cmd, type Difficulty, type Handoff, type MatchConfig, STEP, type PlayerStats } from '../core/types';
@@ -48,8 +49,8 @@ export function flatElev(power: number) {
     e = 9;
   for (let k = 0; k < 40; k += 0.5) {
     const a = (k * Math.PI) / 180,
-      t = d / (v * Math.cos(a)),
-      y = 1.55 + v * Math.sin(a) * t - 0.5 * R.g * t * t;
+      t = d / (v * cos(a)),
+      y = 1.55 + v * sin(a) * t - 0.5 * R.g * t * t;
     if (Math.abs(y - 1.05) < e) {
       e = Math.abs(y - 1.05);
       best = k;
@@ -62,7 +63,10 @@ export class CholClassicSim extends BaseSim<CholState> {
   private bot!: Rng;
   private plan: CatchPlan | null = null;
   private botZ = 0;
-  private held = { l: false, r: false };
+  private held = [
+    { l: false, r: false },
+    { l: false, r: false },
+  ];
   private pressed: number[] = [];
   private stats: PlayerStats[] = [];
   private lob = true;
@@ -126,14 +130,20 @@ export class CholClassicSim extends BaseSim<CholState> {
     return this.isBot(this.s.thrower) ? CLASSIC.power[this.cfg.difficulty] : CLASSIC.myPower;
   }
   /** the camera stands behind whoever plays, so the second side is mirrored */
-  private get dir() {
-    return ((this.held.r ? 1 : 0) - (this.held.l ? 1 : 0)) * (this.hud.turn === 1 ? -1 : 1);
+  private dirOf(i: number) {
+    const h = this.held[i];
+    return ((h.r ? 1 : 0) - (h.l ? 1 : 0)) * (i === 1 ? -1 : 1);
+  }
+  private letGo() {
+    this.held = this.held.map(() => ({ l: false, r: false }));
   }
   private control(who: number, scheme: 'catch' | 'throw' | 'dodge' | 'none') {
+    if (this.live) this.seat(1 - who, 'none', null);
     const on = scheme !== 'none' && !this.isBot(who);
     this.hud.turn = who;
     this.hud.scheme = on ? scheme : 'none';
     this.hud.enabled = on;
+    if (this.live) this.seat(who, this.hud.scheme, null);
   }
   /** A high toss from one side to the other. */
   private open(thrower: number) {
@@ -153,12 +163,16 @@ export class CholClassicSim extends BaseSim<CholState> {
     this.pressed = [];
     this.plan = null;
     this.dodge = [];
-    this.held = { l: false, r: false };
+    this.letGo();
     const z = this.bot.sign() * this.bot.range(0.35, this.cfg.difficulty === 'easy' ? 1.2 : 1.75);
     s.aim = highToss(s.side, clamp(z * 1.17, -R.maxAimZ, R.maxAimZ), this.bot.range(52, 57));
     this.go('intro');
     this.control(s.catcher, 'catch');
     this.say(this.isBot(s.catcher) ? 'chol.c.botCatch' : 'chol.c.catch');
+    if (this.live) {
+      this.seat(s.catcher, 'catch', 'chol.c.catch');
+      this.seat(thrower, 'none', 'chol.c.botCatch');
+    }
   }
   protected onReady(h: Handoff) {
     void h;
@@ -166,18 +180,18 @@ export class CholClassicSim extends BaseSim<CholState> {
   }
   protected onInput(p: number, c: Cmd) {
     const s = this.s;
-    if (this.isBot(p) || p !== this.hud.turn) return;
+    if (this.isBot(p) || (p !== this.hud.turn && !this.live)) return;
     if (c.t === 'down' || c.t === 'up') {
       const on = c.t === 'down';
-      if (c.k === 'left') this.held.l = on;
-      if (c.k === 'right') this.held.r = on;
+      if (c.k === 'left') this.held[p].l = on;
+      if (c.k === 'right') this.held[p].r = on;
     }
     if (s.phase === 'aim' && p === s.thrower) {
       if (c.t === 'set' && c.name === 'z') s.aim.z = clamp(c.v, -R.maxAimZ, R.maxAimZ);
       if (c.t === 'drag') {
         if (c.phase === 'cancel') return;
         s.aim.z = clamp(-c.y * 1.15, -R.maxAimZ, R.maxAimZ);
-        if (c.phase === 'end' && Math.hypot(c.x, c.y) > 0.35) this.release();
+        if (c.phase === 'end' && hypot(c.x, c.y) > 0.35) this.release();
       }
       if (((c.t === 'down' && c.k === 'act') || (c.t === 'set' && c.name === 'throw')) && s.pt > 0.2) this.release();
     } else if (this.lob && p === s.catcher && c.t === 'down' && c.k === 'act') this.hands(c.ago ?? 0);
@@ -205,7 +219,7 @@ export class CholClassicSim extends BaseSim<CholState> {
     s.charging = true;
     s.preview = !this.isBot(who);
     s.danger = true;
-    this.held = { l: false, r: false };
+    this.letGo();
     this.dodge = [];
     this.go('aim');
     this.emit('settle');
@@ -215,6 +229,10 @@ export class CholClassicSim extends BaseSim<CholState> {
     } else {
       this.control(who, 'throw');
       this.say('chol.c.aim');
+      if (this.live) {
+        this.seat(who, 'throw', 'chol.c.aim');
+        this.seat(s.catcher, 'dodge', 'chol.c.botAims');
+      }
     }
   }
   private release() {
@@ -230,13 +248,14 @@ export class CholClassicSim extends BaseSim<CholState> {
     }
     this.control(s.catcher, 'dodge');
     this.say(this.isBot(s.catcher) ? null : 'chol.c.dodge');
+    if (this.live) this.seat(s.catcher, 'dodge', 'chol.c.dodge');
   }
   private launchNow() {
     const s = this.s,
       bot = this.isBot(s.thrower),
       k = SKILL[this.cfg.difficulty];
     if (!this.lob && bot) {
-      const at = s.catchZ[s.catcher] + this.dir * k.lead + this.bot.range(-k.aim, k.aim);
+      const at = s.catchZ[s.catcher] + this.dirOf(s.catcher) * k.lead + this.bot.range(-k.aim, k.aim);
       s.aim.z = clamp(s.from! + (at - s.from!) * 1.12, -R.maxAimZ, R.maxAimZ);
     }
     s.ball = launch(s.side, this.lob ? 0 : s.from!, s.aim);
@@ -250,7 +269,7 @@ export class CholClassicSim extends BaseSim<CholState> {
       if (this.bot() > k.lob) this.plan.press = 99;
     }
     if (!this.lob) this.planDodge(c?.b.z ?? 0);
-    this.emit('launch', { p: s.thrower, x: s.ball.x, y: s.ball.y, z: s.ball.z, v: Math.hypot(s.ball.vx, s.ball.vy) });
+    this.emit('launch', { p: s.thrower, x: s.ball.x, y: s.ball.y, z: s.ball.z, v: hypot(s.ball.vx, s.ball.vy) });
   }
   /** Friends near the line of flight step aside, if they read it in time. */
   private planDodge(z: number) {
@@ -268,8 +287,8 @@ export class CholClassicSim extends BaseSim<CholState> {
   }
   private move() {
     const s = this.s,
-      dir = this.dir,
-      me = this.hud.enabled ? this.hud.turn : -1;
+      me = this.live ? s.catcher : this.hud.enabled ? this.hud.turn : -1,
+      dir = me < 0 ? 0 : this.dirOf(me);
     for (const i of [0, 1]) {
       const catching = this.lob && i === s.catcher,
         dodging = !this.lob && i === s.catcher;
@@ -287,7 +306,7 @@ export class CholClassicSim extends BaseSim<CholState> {
           s.catchZ[i] = approach(s.catchZ[i], this.plan.z, R.move * this.plan.speed * STEP);
           if (s.pt >= this.plan.press && !this.pressed.length) this.hands(0);
         } else if (dodging && s.phase === 'aim')
-          s.catchZ[i] = approach(s.catchZ[i], Math.sin(this.t * 1.7 + this.cfg.seed) * 1.1, 1.5 * STEP);
+          s.catchZ[i] = approach(s.catchZ[i], sin(this.t * 1.7 + this.cfg.seed) * 1.1, 1.5 * STEP);
         else if (dodging && s.phase === 'flight' && s.pt > (this.dodge[0]?.at ?? 99))
           s.catchZ[i] = approach(s.catchZ[i], this.dodge[0].to, CLASSIC.step * STEP);
         else if (!catching && !dodging) s.catchZ[i] = approach(s.catchZ[i], this.lob ? 0 : s.catchZ[i], 1.4 * STEP);
@@ -319,7 +338,7 @@ export class CholClassicSim extends BaseSim<CholState> {
         if (s.pt > 1.15 + (this.cfg.seed % 7) * 0.05) this.release();
       } else {
         s.aim.power = this.power * clamp(s.pt / 0.35, 0, 1);
-        const dir = this.dir;
+        const dir = this.dirOf(s.thrower);
         s.aim.z = clamp(s.aim.z + dir * 3.1 * STEP, -R.maxAimZ, R.maxAimZ);
         this.hud.time = Math.max(0, CLASSIC.aimTime - s.pt);
         if (s.pt > CLASSIC.aimTime) this.release();
@@ -400,6 +419,7 @@ export class CholClassicSim extends BaseSim<CholState> {
     s.hitIndex = hit;
     this.go('resolve');
     this.hud.enabled = false;
+    if (this.live) [0, 1].forEach((i) => this.seat(i, 'none', null));
     this.won = -1;
     if (r === 'catch') {
       s.live = false;
@@ -448,7 +468,7 @@ export class CholClassicSim extends BaseSim<CholState> {
     this.open(!this.lob && s.result === 'miss' ? s.thrower : s.catcher);
   }
   private end() {
-    const a = this.stats[0],
+    const a = this.stats[this.viewer],
       sc = this.hud.scores;
     this.finish({
       scores: sc,

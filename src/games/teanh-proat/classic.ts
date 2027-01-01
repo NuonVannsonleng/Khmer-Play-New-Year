@@ -1,3 +1,5 @@
+import { exp } from '../core/dmath';
+import type { CopyKey } from '@/i18n/en';
 import { BaseSim } from '../core/base';
 import { clamp, type Rng, rng } from '../core/rng';
 import { type Cmd, type Difficulty, type Handoff, type MatchConfig, STEP, type PlayerStats } from '../core/types';
@@ -18,6 +20,10 @@ const BOT: Record<Difficulty, { q: number; miss: number }> = {
   normal: { q: 0.8, miss: 0.08 },
   hard: { q: 0.97, miss: 0.03 },
 };
+interface Hands {
+  next: 'left' | 'right';
+  used: number;
+}
 export class TeanhClassicSim extends BaseSim<TeanhState> {
   private s!: TeanhState;
   private bot!: Rng;
@@ -29,6 +35,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
   private start = 0;
   /** how the other side feels on this pull */ private form = 0;
   private called = 0;
+  /** the second person's feet, when both pull at once */ private second: Hands = { next: 'left', used: -1 };
   private wins = [0, 0];
   private runs: number[] = [];
   private stats: PlayerStats[] = [];
@@ -61,6 +68,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
       surge: 0,
       botSurge: 0,
       next: 'left',
+      next2: 'left',
       lastPull: -9,
       lastQ: 0,
       botPull: -9,
@@ -73,12 +81,14 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     if (this.local) this.bot = rng(this.cfg.seed, 'pull');
     this.form = this.bot.range(-0.07, 0.07);
     this.used = -1;
+    this.second = { next: 'left', used: -1 };
     this.botBeat = this.selfBeat = 0;
     this.called = 0;
     this.holding = false;
     this.start = 0.5 + CLASSIC.calls * CLASSIC.callGap + 0.5 + this.bot() * 0.9;
     Object.assign(this.hud, { turn: player, round, scheme: 'tug', enabled: !this.isBot(player), time: null, meters: [] });
-    this.say('teanh.c.ask');
+    this.talk('teanh.c.ask');
+    if (this.live) [0, 1].forEach((i) => this.seat(i, 'tug', 'teanh.c.ask'));
     this.emit('brace');
   }
   protected onReady(h: Handoff) {
@@ -86,7 +96,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
   }
   protected onInput(p: number, c: Cmd) {
     const s = this.s;
-    if (p !== s.player || this.isBot(p)) return;
+    if ((p !== s.player && !this.live) || this.isBot(p)) return;
     if (c.t !== 'down' && c.t !== 'up') return;
     if (c.t === 'down' && c.k === 'act') this.holding = true;
     if (c.t === 'up' && c.k === 'act') this.holding = false;
@@ -94,27 +104,50 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     if (s.phase === 'brace') {
       // pulling before the drum does nothing at all
       this.stats[p].early++;
-      this.say('teanh.c.early');
+      this.talk('teanh.c.early', p);
       return;
     }
-    if (s.phase === 'pull') this.pull(c.k, c.ago ?? 0);
+    if (s.phase === 'pull') this.pull(c.k, c.ago ?? 0, p);
   }
-  private pull(side: 'left' | 'right', ago: number) {
+  /** Words for one person when both are playing, for everyone otherwise. */
+  private talk(k: CopyKey | null, p?: number) {
+    if (!this.live) this.say(k);
+    else for (const i of p === undefined ? [0, 1] : [p]) this.seats[i] = { ...this.seats[i], caption: k ? { k } : null };
+  }
+  private pull(side: 'left' | 'right', ago: number, p: number) {
     const s = this.s,
+      two = this.live && p === 1,
+      next = two ? this.second.next : s.next,
+      used = two ? this.second.used : this.used,
       t = s.time - clamp(ago, 0, 0.12),
       n = Math.round(t * CLASSIC.beat),
       err = t - n / CLASSIC.beat,
-      q = side !== s.next || n === this.used ? 0 : grade(err, 0.03 + (this.cfg.assist ? 0.045 : 0));
-    s.lastPull = s.time;
-    s.lastQ = q;
+      q = side !== next || n === used ? 0 : grade(err, 0.03 + (this.cfg.assist ? 0.045 : 0));
+    if (two) {
+      s.botPull = s.time;
+      s.botQ = q;
+    } else {
+      s.lastPull = s.time;
+      s.lastQ = q;
+    }
     if (!q) {
-      this.stats[s.player].missed++;
-      this.say(side !== s.next ? 'teanh.alternate' : err < 0 ? 'teanh.early' : 'teanh.late');
-      this.emit('slip', { p: 0 });
+      this.stats[two ? 1 : s.player].missed++;
+      this.talk(side !== next ? 'teanh.alternate' : err < 0 ? 'teanh.early' : 'teanh.late', two ? 1 : s.player);
+      this.emit('slip', { p: two ? 1 : 0 });
+      return;
+    }
+    const after = side === 'left' ? 'right' : 'left';
+    if (two) {
+      this.second = { next: after, used: n };
+      s.next2 = after;
+      s.vel -= R.pull * q * this.heave;
+      this.stats[1].clean++;
+      if (q === 1) this.talk('teanh.cue', 1);
+      this.emit('pull', { p: 1, v: q });
       return;
     }
     this.used = n;
-    s.next = side === 'left' ? 'right' : 'left';
+    s.next = after;
     this.apply(q);
   }
   private get heave() {
@@ -125,7 +158,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     s.vel += R.pull * q * this.heave;
     s.clean++;
     this.stats[s.player].clean++;
-    if (q === 1) this.say('teanh.cue');
+    if (q === 1) this.talk('teanh.cue', s.player);
     this.emit('pull', { p: 0, v: q });
   }
   protected step() {
@@ -142,11 +175,11 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
         s.pt > 0.5 + CLASSIC.calls * CLASSIC.callGap &&
         s.pt - STEP <= 0.5 + CLASSIC.calls * CLASSIC.callGap
       )
-        this.say('teanh.c.wait');
+        this.talk('teanh.c.wait');
       if (s.pt >= this.start) {
         s.phase = 'pull';
         s.pt = 0;
-        this.say('teanh.cue');
+        this.talk('teanh.cue');
         this.emit('call');
         this.emit('drum', { v: 1 });
       }
@@ -167,12 +200,12 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
         s.next = s.next === 'left' ? 'right' : 'left';
         if (this.other() > 0.1) this.apply(clamp(0.78 + this.other.range(-0.2, 0.2), 0, 1));
       }
-    } else if (this.cfg.assist && this.holding && n !== this.used && ph >= n) {
+    } else if (!this.live && this.cfg.assist && this.holding && n !== this.used && ph >= n) {
       this.used = n;
       s.next = s.next === 'left' ? 'right' : 'left';
       this.apply(R.assistQ);
     }
-    if (Math.floor(ph) > this.botBeat) {
+    if (!this.live && Math.floor(ph) > this.botBeat) {
       this.botBeat = Math.floor(ph);
       const miss = this.bot() < k.miss,
         q = clamp(k.q + this.form + this.bot.range(-0.2, 0.2), 0.15, 1.1);
@@ -184,7 +217,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
         this.emit('pull', { p: 1, v: q });
       }
     }
-    s.vel *= Math.exp(-R.drag * STEP);
+    s.vel *= exp(-R.drag * STEP);
     s.marker = clamp(s.marker + s.vel * STEP, -R.line, R.line);
     if (Math.abs(s.marker) >= R.line || s.time > CLASSIC.longest) this.over();
   }
@@ -196,7 +229,12 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     s.result = won ? 1 : -1;
     this.hud.enabled = false;
     this.say(null);
-    this.toast(won ? 'teanh.c.won' : 'teanh.c.lost', won ? 'great' : 'bad');
+    if (this.live)
+      [won, !won].forEach((w, i) => {
+        this.seat(i, 'none', null);
+        this.tell(i, w ? 'teanh.c.won' : 'teanh.c.lost', w ? 'great' : 'bad');
+      });
+    else this.toast(won ? 'teanh.c.won' : 'teanh.c.lost', won ? 'great' : 'bad');
     this.emit(won ? 'win' : 'lose', { p: 0 });
     this.emit('roundEnd', { i: this.hud.round - 1 });
     const who = this.local ? s.player : won ? 0 : 1;

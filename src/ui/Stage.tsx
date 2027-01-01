@@ -9,6 +9,7 @@ import { Director } from '@/scene/director';
 import type { Quality } from '@/scene/world';
 import { reducedMotion, usePrefs } from '@/store/prefs';
 import { directorHooks, getDirector, session, useSession } from '@/store/session';
+import { online, useNet } from '@/net/online';
 import { CourtInput } from './Court';
 import { Icon } from './Icon';
 import { WalkInput } from './Walk';
@@ -55,7 +56,9 @@ function Engine() {
     d.resize(size.width, size.height);
     d.world.setNight(usePrefs.getState().theme === 'night', true);
     if (new URLSearchParams(window.location.search).has('debug'))
-      Object.assign(window, { khmerPlay: { director: d, session, store: useSession, prefs: usePrefs, gl, audio } });
+      Object.assign(window, {
+        khmerPlay: { director: d, session, store: useSession, prefs: usePrefs, gl, audio, net: useNet, online },
+      });
     const P = usePrefs.getState();
     d.village.relabel(P.locale, P.done);
     d.boot(P.seats[0].avatar, !useSession.getState().cfg)

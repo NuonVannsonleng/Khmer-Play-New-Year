@@ -1,3 +1,4 @@
+import { exp } from '../core/dmath';
 import { BaseSim } from '../core/base';
 import { TAU, clamp, type Rng, rng, wrapAngle } from '../core/rng';
 import { type Cmd, type Handoff, type MatchConfig, STEP, type PlayerStats } from '../core/types';
@@ -177,7 +178,7 @@ export class LeakSim extends BaseSim<LeakState> {
       if (bot) this.botWalk();
       s.sneaking = this.held;
       const want = s.sneaking ? R.sneak : R.jog;
-      s.speed += (want - s.speed) * (1 - Math.exp(-9 * STEP));
+      s.speed += (want - s.speed) * (1 - exp(-9 * STEP));
     }
     const dA = (s.speed * STEP) / R.path;
     s.angle += dA;

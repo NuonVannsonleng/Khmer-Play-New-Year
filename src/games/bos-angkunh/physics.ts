@@ -1,3 +1,4 @@
+import { cos, hypot, sin } from '../core/dmath';
 import type RapierNS from '@dimforge/rapier3d-compat';
 import { RULES as R } from './rules';
 
@@ -103,8 +104,8 @@ export class SeedWorld {
   flick(x: number, yaw: number, speed: number) {
     const { b, c } = this.seed(x, R.height, R.throwZ - 0.5, false);
     this.ids.set(c.handle, 'shot');
-    const v = speed * Math.cos(R.pitch);
-    b.setLinvel({ x: Math.sin(yaw) * v, y: speed * Math.sin(R.pitch) * 0.55, z: -Math.cos(yaw) * v }, true);
+    const v = speed * cos(R.pitch);
+    b.setLinvel({ x: sin(yaw) * v, y: speed * sin(R.pitch) * 0.55, z: -cos(yaw) * v }, true);
     b.setAngvel({ x: 0, y: 16, z: 0 }, true);
     this.shots.push(b);
     return b;
@@ -127,14 +128,14 @@ export class SeedWorld {
     const up = Math.abs(2 * (q.y * q.z - q.w * q.x));
     const axisY = Math.abs(1 - 2 * (q.x * q.x + q.z * q.z));
     void up;
-    return axisY > Math.sin(R.tipAngle) || Math.hypot(p.x - t.home.x, p.z - t.home.z) > R.leave;
+    return axisY > sin(R.tipAngle) || hypot(p.x - t.home.x, p.z - t.home.z) > R.leave;
   }
   quiet() {
     return [...this.targets.map((t) => t.body), ...this.shots].every((b) => {
       if (b.isSleeping()) return true;
       const v = b.linvel(),
         w = b.angvel();
-      return Math.hypot(v.x, v.y, v.z) < 0.06 && Math.hypot(w.x, w.y, w.z) < 0.5;
+      return hypot(v.x, v.y, v.z) < 0.06 && hypot(w.x, w.y, w.z) < 0.5;
     });
   }
   clear() {

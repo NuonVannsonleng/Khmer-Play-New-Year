@@ -43,7 +43,8 @@ export function listenKeys(): () => void {
         if (!e.repeat) control.jump = true;
       } else if ((e.code === 'KeyE' || (e.code === 'Enter' && !onButton)) && s.near && !e.repeat) {
         e.preventDefault();
-        session.overlay({ kind: 'setup', mode: s.near, local: false });
+        // in a room with friends, the first choice is to play together
+        document.querySelector<HTMLButtonElement>('.join .btn-main')?.click();
       } else if (e.code === 'KeyG' && !e.repeat) session.overlay({ kind: 'games', mode: s.near ?? s.selected });
       return;
     }

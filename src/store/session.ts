@@ -26,10 +26,19 @@ export type Overlay =
   | { kind: 'rules'; mode: GameModeId; variant: VariantId }
   | { kind: 'settings' }
   | { kind: 'badges' }
-  | { kind: 'setup'; mode: GameModeId; local: boolean }
+  | { kind: 'setup'; mode: GameModeId; local: boolean; online?: boolean }
   | { kind: 'games'; mode: GameModeId }
   | { kind: 'friend' }
+  | { kind: 'room'; code?: string }
   | { kind: 'confirm'; what: 'exit' | 'restart' };
+/** What an online match needs from the room. */
+export interface Seat {
+  me: number;
+  loaded(): void;
+  again(): void;
+  leave(): void;
+  frame(): void;
+}
 export interface SetupChoice {
   mode: GameModeId;
   variant: VariantId;
@@ -55,6 +64,9 @@ interface SessionState {
   input: 'key' | 'mouse' | 'touch';
   previewing: GameModeId | null;
   /** the game circle you are standing in */ near: GameModeId | null;
+  /** which player this phone is, in an online match */ me: number | null;
+  /** who everyone is waiting for */ waiting: number | null;
+  /** who wants to play again */ again: number[];
 }
 export const useSession = create<SessionState>()(() => ({
   screen: 'hub',
@@ -75,6 +87,9 @@ export const useSession = create<SessionState>()(() => ({
   input: 'mouse',
   previewing: null,
   near: null,
+  me: null,
+  waiting: null,
+  again: [],
 }));
 const get = useSession.getState,
   set = useSession.setState;
@@ -82,13 +97,14 @@ let director: Director | null = null,
   countT = 0,
   tick = 0,
   roundStart = 0,
-  opening = 0;
+  opening = 0,
+  seat: Seat | null = null;
 const COUNT = 0.62;
 /** the documented form comes first in every list, so it is the default */
 const first = (m: GameModeId) => MODES[m].variants[0];
 export const getDirector = () => director;
 const makeSeed = () => (typeof crypto !== 'undefined' ? crypto.getRandomValues(new Uint32Array(1))[0] : Date.now()) % 1_000_000;
-const human = (s: Sim, i?: number) => i !== undefined && s.cfg.players[i]?.kind === 'human';
+const human = (s: Sim, i?: number) => i !== undefined && (s.cfg.online ? i === s.viewer : s.cfg.players[i]?.kind === 'human');
 
 /** Badges come from things that really happened in the simulation, and only to people. */
 function badgesFor(ev: GameEvent[], s: Sim): BadgeId[] {
@@ -117,14 +133,14 @@ function earn(list: BadgeId[]) {
 }
 function settle(s: Sim) {
   const o = s.outcome();
-  if (!o || get().status === 'result') return;
+  // online, a late press from the other phone could still change the ending
+  if (!o || get().status === 'result' || (director?.match?.net && !director.match.net.final)) return;
   const c = s.cfg,
     p = usePrefs.getState(),
     best = { ...p.best },
     k = bestKey(c.mode, c.variant, c.difficulty, c.assist),
-    newBest = c.players.map((pl, i) => {
-      if (pl.kind !== 'human' || (c.variant === 'challenges' && c.players.filter((x) => x.kind === 'human').length > 1))
-        return false;
+    newBest = c.players.map((_, i) => {
+      if (!human(s, i) || (c.variant === 'challenges' && c.players.filter((x) => x.kind === 'human').length > 1)) return false;
       const v = o.record[i] ?? 0;
       if (v > (best[k] ?? 0)) {
         best[k] = v;
@@ -138,8 +154,8 @@ function settle(s: Sim) {
   if (c.players.filter((x) => x.kind === 'human').length > 1) more.push('goodHost');
   if (done.length === MODE_IDS.length) more.push('allEight');
   earn(more);
-  set({ status: 'result', outcome: o, newBest, hud: { ...s.hud } });
-  if (p.sound) audio.chime(o.winners.some((i) => c.players[i].kind === 'human'));
+  set({ status: 'result', outcome: o, newBest, hud: { ...s.look() }, waiting: null, overlay: null, handoff: null });
+  if (p.sound) audio.chime(o.winners.some((i) => human(s, i)));
 }
 export const directorHooks = {
   running: () => get().status === 'active' && get().overlay === null,
@@ -170,8 +186,8 @@ export const directorHooks = {
         });
         roundStart = s.tick;
       }
-    set({ hud: { ...s.hud } });
-    if (s.handoff && get().status === 'active') {
+    set({ hud: { ...s.look() } });
+    if (s.handoff && get().status === 'active' && (!s.cfg.online || s.handoff.to === s.viewer)) {
       director?.release();
       set({ status: 'handoff', handoff: s.handoff });
     }
@@ -187,7 +203,12 @@ export const directorHooks = {
     const m = director?.match;
     if (!m) return;
     const st = get();
-    if (st.status === 'active' && ++tick % 4 === 0) set({ hud: { ...m.sim.hud } });
+    if (m.net) {
+      seat?.frame();
+      const w = st.status === 'result' ? null : m.net.waiting;
+      if (w !== st.waiting) set({ waiting: w });
+    }
+    if (st.status === 'active' && ++tick % 4 === 0) set({ hud: { ...m.sim.look() } });
   },
   countdown(dt: number) {
     if (get().status !== 'countdown' || get().overlay) return;
@@ -260,8 +281,9 @@ export const session = {
     };
     await session.open(cfg);
   },
-  async open(cfg: MatchConfig) {
+  async open(cfg: MatchConfig, at: Seat | null = null) {
     const n = ++opening;
+    seat = at;
     set({
       screen: 'match',
       selected: cfg.mode,
@@ -276,14 +298,22 @@ export const session = {
       hud: null,
       handoff: null,
       hiddenPause: false,
+      me: at?.me ?? null,
+      waiting: null,
+      again: [],
     });
     roundStart = 0;
     if (!director) return;
     try {
-      const ok = await director.openMatch(cfg);
+      const ok = await director.openMatch(cfg, at?.me);
       if (!ok || n !== opening) return;
       const s = director.match!.sim;
-      set({ hud: { ...s.hud }, previewing: null });
+      set({ hud: { ...s.look() }, previewing: null });
+      if (at) {
+        // the match begins when every phone is ready
+        at.loaded();
+        return;
+      }
       if (
         cfg.players.filter((x) => x.kind === 'human').length > 1 &&
         !(cfg.mode === 'sdaech-chong' && cfg.variant === 'challenges')
@@ -301,14 +331,20 @@ export const session = {
       if (n === opening) set({ status: 'error' });
     }
   },
+  openOnline: (cfg: MatchConfig, at: Seat) => session.open(cfg, at),
+  /** Every phone has the game loaded. */
+  beginOnline() {
+    if (seat && director?.match?.net) countIn();
+  },
   /** The private curtain is lifted. Held inputs were already cleared. */
   acceptHandoff() {
     const h = get().handoff,
       s = director?.match?.sim;
     audio.unlock();
     if (!h || !s) return;
-    if (s.handoff) s.input(h.to, { t: 'ready' });
-    set({ hud: { ...s.hud } });
+    if (director?.match?.net) director.command({ t: 'ready' });
+    else if (s.handoff) s.input(h.to, { t: 'ready' });
+    set({ hud: { ...s.look() } });
     countIn();
   },
   pause(hidden = false) {
@@ -326,6 +362,11 @@ export const session = {
   },
   restart() {
     const c = get().cfg;
+    if (seat && c) {
+      if (get().status === 'error') void session.open(c, seat);
+      else seat.again();
+      return;
+    }
     if (c) void session.open({ ...c, matchId: `m${Date.now().toString(36)}`, seed: makeSeed(), practice: false });
   },
   next() {
@@ -346,6 +387,9 @@ export const session = {
   },
   exit() {
     opening++;
+    const left = seat;
+    seat = null;
+    left?.leave();
     const d = director,
       mode = get().selected;
     d?.closeMatch();
@@ -365,6 +409,9 @@ export const session = {
       handoff: null,
       overlay: null,
       variant: first(mode),
+      me: null,
+      waiting: null,
+      again: [],
     });
   },
   overlay(o: Overlay) {

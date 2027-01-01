@@ -1,3 +1,4 @@
+import { atan2, hypot } from '../core/dmath';
 import type RapierNS from '@dimforge/rapier3d-compat';
 import { BaseSim } from '../core/base';
 import { clamp, lerp, type Rng, rng } from '../core/rng';
@@ -227,7 +228,7 @@ export class BosSim extends BaseSim<BosState> {
       .map((t) => ({
         t,
         n:
-          live.filter((o) => o !== t && Math.hypot(o.home.x - t.home.x, o.home.z - t.home.z) < R.spacing * 1.25).length +
+          live.filter((o) => o !== t && hypot(o.home.x - t.home.x, o.home.z - t.home.z) < R.spacing * 1.25).length +
           this.bot() * (d === 'easy' ? 2 : 0.5),
       }))
       .sort((a, b) => b.n - a.n)[0].t;
@@ -236,8 +237,7 @@ export class BosSim extends BaseSim<BosState> {
         away *
         (this.classic ? (up.length > 1 ? this.bot.range(0, 0.07) : 0) : d === 'easy' ? 0 : wide ? this.bot.range(0, 0.16) : 0.05);
     const yaw =
-      Math.atan2(scored.home.x + off - this.laneX(this.s.player), R.throwZ - 0.5 - scored.home.z) +
-      this.bot.range(-1, 1) * ERR[d][0];
+      atan2(scored.home.x + off - this.laneX(this.s.player), R.throwZ - 0.5 - scored.home.z) + this.bot.range(-1, 1) * ERR[d][0];
     return { yaw: clamp(yaw, -R.yawMax, R.yawMax), power: clamp(0.74 + this.bot.range(-1, 1) * ERR[d][1], 0.2, 1) };
   }
   protected onReady(h: Handoff) {
