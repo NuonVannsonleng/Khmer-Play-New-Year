@@ -10,6 +10,7 @@ import { loadGlb } from './assets';
 import { disposeTree, EVERYONE, type CastId, type GameView, type Shot, type ViewFactory } from './view';
 import { Village } from './village';
 import { type Quality, World } from './world';
+import { asset } from '@/url';
 
 const VIEWS: Record<GameModeId, () => Promise<{ createView: unknown }>> = {
   'chol-chhoung': () => import('@/games/chol-chhoung/scene'),
@@ -52,7 +53,7 @@ const textures = new THREE.TextureLoader(),
 const portrait = (id: string) => {
   let t = portraits.get(id);
   if (!t) {
-    t = textures.load(`/portraits/${id}.webp`);
+    t = textures.load(asset(`/portraits/${id}.webp`));
     t.colorSpace = THREE.SRGBColorSpace;
     portraits.set(id, t);
   }

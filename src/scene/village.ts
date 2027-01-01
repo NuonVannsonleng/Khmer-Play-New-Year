@@ -10,6 +10,7 @@ import type { ClipName } from './clips';
 import { Chhoung, groundRing, redWeave, Rope, seat, seedGeometry, shellGeo } from './props';
 import { type CastId, damp, disposeTree, EVERYONE, v3 } from './view';
 import type { World } from './world';
+import { asset } from '@/url';
 
 /** Who looks after which game. Whoever you play as is replaced by the friend left over. */
 const HOSTS: Record<GameModeId, CastId> = {
@@ -96,7 +97,7 @@ export class Village {
     return new Promise<void>((ok) => {
       const i = new Image();
       i.onload = i.onerror = () => ok();
-      i.src = `/thumbs/${m}.webp`;
+      i.src = asset(`/thumbs/${m}.webp`);
       this.images.set(m, i);
     });
   }

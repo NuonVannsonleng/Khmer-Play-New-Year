@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import { asset } from '@/url';
 
 export const metadata: Metadata = {
   title: 'Khmer Play: New Year',
   description: 'Eight Khmer New Year games in one 3D village courtyard. Play solo or pass the phone to a friend.',
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3210'),
   openGraph: { title: 'Khmer Play: New Year', images: [{ url: '/brand/og.jpg' }], type: 'website' },
-  icons: { icon: '/icon.svg' },
+  icons: { icon: asset('/icon.svg') },
 };
 export const viewport: Viewport = {
   width: 'device-width',

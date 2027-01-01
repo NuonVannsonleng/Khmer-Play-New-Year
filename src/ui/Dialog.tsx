@@ -2,6 +2,7 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { Icon } from './Icon';
 import { useT } from './hooks';
+import { asset } from '@/url';
 
 /** Native modal dialog: focus is trapped, Escape closes, and focus returns to the control that opened it. */
 export function Dialog({
@@ -124,7 +125,7 @@ export const Face = ({ id, size = 40, className = '' }: { id: string; size?: num
   // Portraits are renders of the in-game models.
   // eslint-disable-next-line @next/next/no-img-element
   <img
-    src={`/portraits/${id}.webp`}
+    src={asset(`/portraits/${id}.webp`)}
     width={size}
     height={size}
     alt=""

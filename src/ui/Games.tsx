@@ -8,6 +8,7 @@ import { session, useSession } from '@/store/session';
 import { Dialog } from './Dialog';
 import { Icon } from './Icon';
 import { useT } from './hooks';
+import { asset } from '@/url';
 
 /** Both names always show. The reader's language leads. */
 export function Names({ mode, big = false }: { mode: GameModeId; big?: boolean }) {
@@ -44,7 +45,7 @@ export function Games({ mode }: { mode: GameModeId }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={sel}
-            src={`/thumbs/${sel}.webp`}
+            src={asset(`/thumbs/${sel}.webp`)}
             alt=""
             width={480}
             height={270}
@@ -100,7 +101,7 @@ export function Games({ mode }: { mode: GameModeId }) {
                   {on && <span aria-hidden className="check absolute inset-x-0 top-0 z-10 h-2.5" />}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={`/thumbs/${id}.webp`}
+                    src={asset(`/thumbs/${id}.webp`)}
                     alt=""
                     width={480}
                     height={270}
@@ -164,7 +165,7 @@ export function Friend() {
             {who === a && <span aria-hidden className="check absolute inset-x-0 top-0 h-2.5" />}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={`/portraits/${a}.webp`}
+              src={asset(`/portraits/${a}.webp`)}
               alt=""
               width={256}
               height={256}

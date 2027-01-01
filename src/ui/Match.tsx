@@ -10,6 +10,7 @@ import { Dialog, Face } from './Dialog';
 import { Icon } from './Icon';
 import { Pads } from './Pads';
 import { say, useMedia, useT } from './hooks';
+import { asset } from '@/url';
 
 const num = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 const TONE = {
@@ -448,7 +449,7 @@ export function Match() {
         <div className="absolute inset-0 grid place-items-center bg-[#1b232c]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/brand/logo.webp"
+            src={asset('/brand/logo.webp')}
             alt={t(modeKey(useSession.getState().selected, 'name'))}
             className="max-h-[56vh] max-w-[76vw] object-contain"
           />

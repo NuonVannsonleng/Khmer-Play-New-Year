@@ -8,6 +8,7 @@ test-results
 
 # working files and third-party study images
 .scratch/
+.web/
 brief-upgrade/References/*.png
 brief-upgrade/References/*.jpg
 /Khmer-Play-*.zip

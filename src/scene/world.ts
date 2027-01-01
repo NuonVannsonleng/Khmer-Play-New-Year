@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadGlb } from './assets';
+import { asset } from '@/url';
 
 export type Quality = 'high' | 'medium' | 'low';
 const C = (h: string) => new THREE.Color(h);
@@ -113,7 +114,7 @@ export class World {
   private async half(model: string, leaves: string, into: THREE.Group) {
     const [g, fj] = await Promise.all([
       loadGlb(model),
-      fetch(`/models/${leaves}.json`).then((r) => {
+      fetch(asset(`/models/${leaves}.json`)).then((r) => {
         if (!r.ok) throw new Error(`${leaves} ${r.status}`);
         return r.json() as Promise<{ stride: number; clusters: number[] }>;
       }),
@@ -189,7 +190,7 @@ export class World {
     this.disposables.push(m.geometry, this.sky);
   }
   private buildGround() {
-    const ao = new THREE.TextureLoader().load('/models/ground-ao.webp');
+    const ao = new THREE.TextureLoader().load(asset('/models/ground-ao.webp'));
     ao.colorSpace = THREE.NoColorSpace;
     const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
     mat.onBeforeCompile = (s) => {

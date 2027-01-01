@@ -10,6 +10,7 @@ import { Face } from './Dialog';
 import { Names } from './Games';
 import { Icon, Knot } from './Icon';
 import { useT } from './hooks';
+import { asset } from '@/url';
 
 /** Left thumb walks, right thumb looks, a quick tap walks there. A mouse looks with a drag and walks with a click. */
 export function WalkInput() {
@@ -154,7 +155,7 @@ function Join() {
   return (
     <section key={near} aria-label={t(modeKey(near, 'name'))} className="join pop">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/thumbs/${near}.webp`} alt="" width={480} height={270} className="join-img" />
+      <img src={asset(`/thumbs/${near}.webp`)} alt="" width={480} height={270} className="join-img" />
       <div className="join-text">
         <h2>
           <Names mode={near} />

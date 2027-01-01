@@ -13,6 +13,7 @@ import { CourtInput } from './Court';
 import { Icon } from './Icon';
 import { WalkInput } from './Walk';
 import { useT } from './hooks';
+import { asset } from '@/url';
 
 const DPR: Record<Quality, number> = { high: 2, medium: 1.5, low: 1 };
 const firstGuess = (): Quality => {
@@ -165,7 +166,7 @@ function Loading() {
     <div className="absolute inset-0 grid place-items-center bg-[#1b232c]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/brand/logo.webp"
+        src={asset('/brand/logo.webp')}
         alt="Khmer Play: New Year"
         width={720}
         height={685}
