@@ -1,4 +1,4 @@
-:HL["/Khmer-Play-New-Year/_next/static/chunks/0fma9z1zq14e1.css","style"]
+:HL["/Khmer-Play-New-Year/_next/static/chunks/25llmm5okm93p.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"YIWWTXG61HESo5_NdrC7d","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"PfjgB5CBBTWHlxlweMZKa","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
