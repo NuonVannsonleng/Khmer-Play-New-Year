@@ -35,7 +35,7 @@ export interface Saved {
   practiced: GameModeId[];
   /** has picked a friend to walk around as */ met: boolean;
   /** first-time hints already followed */ walked: boolean;
-  levels: { effects: number; ambience: number };
+  levels: { effects: number; ambience: number; voice: number };
 }
 /** Where preferences live. Swap this for an account-backed store without touching the interface. */
 export interface PrefStorage {
@@ -89,7 +89,7 @@ export const defaults = (): Saved => ({
   practiced: [],
   met: false,
   walked: false,
-  levels: { effects: 1, ambience: 0.6 },
+  levels: { effects: 1, ambience: 0.6, voice: 1 },
 });
 const unit = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
@@ -136,7 +136,7 @@ export function parseSaved(raw: string | null): Saved {
     practiced: subset(o.practiced, MODE_IDS),
     met: o.met === true,
     walked: o.walked === true,
-    levels: { effects: unit(lv.effects, 1), ambience: unit(lv.ambience, 0.6) },
+    levels: { effects: unit(lv.effects, 1), ambience: unit(lv.ambience, 0.6), voice: unit(lv.voice, 1) },
   };
 }
 export const bestKey = (m: GameModeId, v: VariantId, d: Difficulty, assist: boolean) =>

@@ -7,6 +7,7 @@ import { listenKeys } from '@/store/input';
 import { usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Friend, Games } from './Games';
+import { VillageMap } from './Home';
 import { Confirm, Match } from './Match';
 import { Badges, Rules, Settings } from './Panels';
 import { NetCards, RoomPanel } from './Room';
@@ -103,6 +104,7 @@ export function App() {
       {overlay?.kind === 'room' && <RoomPanel code={overlay.code} />}
       {overlay?.kind === 'games' && <Games mode={overlay.mode} />}
       {overlay?.kind === 'friend' && <Friend />}
+      {overlay?.kind === 'map' && <VillageMap />}
       {overlay?.kind === 'rules' && <Rules mode={overlay.mode} variant={overlay.variant} />}
       {overlay?.kind === 'settings' && <Settings />}
       {overlay?.kind === 'badges' && <Badges />}

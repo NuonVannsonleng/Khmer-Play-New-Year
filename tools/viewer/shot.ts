@@ -17,6 +17,7 @@ const b = await build({
   target: 'es2022',
   logLevel: 'error',
   tsconfig: 'tsconfig.json',
+  define: { 'process.env.NEXT_PUBLIC_ROOT': '""', 'process.env.NODE_ENV': '"production"' },
 });
 const js = b.outputFiles[0].contents;
 const srv = createServer((q, r) => {
@@ -42,7 +43,10 @@ await Promise.all(
     p.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'log') console.log(m.text().slice(0, 600));
     });
-    p.on('pageerror', (e) => console.log('ERR', e.message));
+    p.on('pageerror', (e) => {
+      console.log('ERR', e.message);
+      void p.evaluate('window.done = true').catch(() => {});
+    });
     await p.goto(`http://localhost:${port}/?${qs}`);
     await p.waitForFunction('window.done', null, { timeout: 45000 }).catch(() => console.log('timeout', out));
     await p.screenshot({ path: out });

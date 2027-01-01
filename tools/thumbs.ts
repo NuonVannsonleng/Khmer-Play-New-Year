@@ -1,5 +1,5 @@
 /**
- * The eight pictures on the signs and tiles, photographed in the running game at the moment each game turns on.
+ * The pictures on the signs and tiles, photographed in the running game at the moment each game turns on.
  * BASE=… npx tsx tools/thumbs.ts outDir [mode,mode]
  */
 import sharp from 'sharp';
@@ -33,6 +33,28 @@ const SHOTS: Record<string, [string, string, number, Cam]> = {
   ],
   'kouh-traloak': ['race', `s.time > 2.4`, 0, { at: [0, 0.75, 0], yaw: 0.75, pitch: 0.06, d: 3.0 }],
   'lort-antaek': ['classic', `s.phase === 'air' && s.pt > 0.22`, 0, { at: [0, 0.85, 0], yaw: 0.9, pitch: 0.2, d: 5.0 }],
+  'kham-pekuok': [
+    'classic',
+    `e.includes('bite') && s.fruit[0].left < 10`,
+    0.05,
+    { at: [-0.62, 1.32, 0.2], yaw: -0.35, pitch: 0.02, d: 1.9 },
+  ],
+  'ram-kaoey': ['classic', `s.phase === 'dance' && s.pt > 2`, 0, { at: [0, 0.75, 0], yaw: 0.3, pitch: 0.24, d: 5.4 }],
+  'boum-teuk': [
+    'classic',
+    `s.c[0].st === 'pour' && s.c[0].mouth < 0.7`,
+    0,
+    { at: [3.1, 0.95, 0.85], yaw: 0.35, pitch: 0.1, d: 2.7 },
+  ],
+  pongrat: ['classic', `s.phase === 'run' && s.pt > 0.7`, 0, { at: [0, 0.6, 0.4], yaw: 0.35, pitch: 0.34, d: 7.6 }],
+  'lout-bav': [
+    'classic',
+    `s.phase === 'run' && s.r[0].x > 3 && s.r[0].air > 0.15`,
+    0,
+    { at: [0, 0.85, 0], yaw: 2.6, pitch: 0.1, d: 4.6 },
+  ],
+  'dandeum-sloek': ['classic', `s.phase === 'go' && s.holder >= 0`, 0.25, { at: [0, 0.8, 0], yaw: 0.25, pitch: 0.16, d: 4.4 }],
+  'veay-kaom': ['classic', `s.phase === 'walk' && s.pt > 1.5`, 0, { at: [0, 1.05, 0], yaw: 0.7, pitch: 0.08, d: 4.1 }],
 };
 const b = await launch(),
   q = Object.keys(SHOTS).filter((m) => !only || only.includes(m));
@@ -103,6 +125,15 @@ await Promise.all(
               const a = d.match.root.getObjectByName('actor-dara').position;
               at[0] = a.x;
               at[2] = a.z;
+            }
+            if (follow === 'lout-bav') at[2] = 7.2 - s.r[0].x + 0.2;
+            if (follow === 'veay-kaom') {
+              at[0] = (s.x + s.pot.x) / 2;
+              at[2] = (s.z + s.pot.z) / 2;
+            }
+            if (follow === 'dandeum-sloek') {
+              at[0] = (s.r[0].x + s.r[1].x) / 2;
+              at[2] = (s.r[0].z + s.r[1].z) / 2;
             }
             const C = d.camera;
             C.position.set(

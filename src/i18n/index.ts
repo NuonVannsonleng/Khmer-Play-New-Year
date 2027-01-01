@@ -19,6 +19,13 @@ export const PREFIX = {
   'sdaech-chong': 'sdaech',
   'kouh-traloak': 'kouh',
   'lort-antaek': 'lort',
+  'kham-pekuok': 'kham',
+  'ram-kaoey': 'ram',
+  'boum-teuk': 'boum',
+  pongrat: 'pong',
+  'lout-bav': 'lout',
+  'dandeum-sloek': 'sloek',
+  'veay-kaom': 'kaom',
 } as const satisfies Record<GameModeId, string>;
 type Suffix = 'name' | 'card' | 'scoring' | 'people' | 'arcade' | 'classic' | 'src';
 /** The two shell-striking versions have their own sources, separate from the race on shells. */

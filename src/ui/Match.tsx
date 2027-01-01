@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '@/audio/engine';
 import { MODE_IDS, type Hud, type Player } from '@/games/core/types';
-import { modeKey } from '@/i18n';
+import { type CopyKey, modeKey } from '@/i18n';
 import { badgeKey, usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Beats } from './Beats';
@@ -204,8 +204,9 @@ function Play({ hud }: { hud: Hud }) {
   );
   return (
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col [&_button]:pointer-events-auto [&_[data-stick]]:pointer-events-auto [&_input]:pointer-events-auto">
+      {hud.extra.blind === 1 && hud.enabled && <Blindfold hud={hud} />}
       <Top hud={hud} />
-      <div className="mt-2 flex flex-col items-center gap-1.5 px-3 text-center">
+      <div className="relative mt-2 flex flex-col items-center gap-1.5 px-3 text-center">
         {caption && <p className="hud-card max-w-lg px-5 py-2 text-lg leading-snug font-semibold max-sm:text-base">{caption}</p>}
         {hud.target && (
           <p className="hud-card px-3 py-0.5 text-[13px]">
@@ -256,6 +257,31 @@ function Play({ hud }: { hud: Hud }) {
       </p>
       <p className="sr-only" role="status" aria-live="polite">
         {T ? say(t, T, cfg.players) : ''}
+      </p>
+    </div>
+  );
+}
+const TURNED: Record<string, string> = { left: '', right: 'rotate-180', forward: 'rotate-90', back: '-rotate-90' };
+/** Folded cloth over your eyes: only shapes come through, so you go by what your friends shout. */
+function Blindfold({ hud }: { hud: Hud }) {
+  const t = useT(),
+    call = String(hud.extra.call ?? '');
+  return (
+    <div className="blind">
+      {call && (
+        <div key={hud.toast?.id ?? call} className={`blind-call ${call === 'hit' ? 'blind-hit' : ''}`}>
+          {call === 'hit' ? (
+            <Icon n="hand" size={120} />
+          ) : (
+            <span className={TURNED[call]}>
+              <Icon n="left" size={130} />
+            </span>
+          )}
+          <strong>{t(call === 'hit' ? 'kaom.hitNow' : (`kaom.${call}` as CopyKey))}</strong>
+        </div>
+      )}
+      <p className="sr-only" aria-live="assertive">
+        {call && t(call === 'hit' ? 'kaom.hitNow' : (`kaom.${call}` as CopyKey))}
       </p>
     </div>
   );

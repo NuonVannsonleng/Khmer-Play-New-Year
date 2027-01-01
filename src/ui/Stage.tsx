@@ -200,7 +200,7 @@ export default function Stage({ full }: { full: boolean }) {
         <Canvas
           key={key}
           shadows={{ type: THREE.PCFSoftShadowMap }}
-          camera={{ fov: 34, near: 0.15, far: 130, manual: true }}
+          camera={{ fov: 34, near: 0.15, far: 240, manual: true }}
           gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
           role="img"
           aria-label={t(screen === 'hub' ? 'walk.scene' : 'hub.live', { game: t(modeKey(selected, 'name')) })}

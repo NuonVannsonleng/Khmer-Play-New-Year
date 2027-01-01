@@ -1,10 +1,10 @@
 # Khmer Play: New Year · ល្បែងប្រជាប្រិយខ្មែរ
 
-Eight Khmer New Year games in one 3D village, in English and Khmer. Pick a friend, walk around, step into a circle and play. Alone against a bot, or passing one phone or laptop between friends. Everything runs in the browser; nothing is sent anywhere.
+Fifteen Khmer New Year games across one open 3D village, in English and Khmer. Pick a friend, walk around, climb into the house, step into a circle and play: alone against a bot, passing one phone between friends, or online from separate phones. Real Khmer speakers explain eleven of the games out loud. Everything runs in the browser and nothing is stored online.
 
 **Play it: https://nuonvannsonleng.github.io/Khmer-Play-New-Year/**
 
-![The village](docs/evidence/hub-join.jpg)
+![The village](docs/evidence/hub-desktop.jpg)
 
 ## Run it
 
@@ -26,7 +26,13 @@ For the production version: `npm run build`, then `npm start`. Set `NEXT_PUBLIC_
 | Jump        | Space                               | Jump button            |
 | Join a game | Step into its circle, then E        | Step in, then tap Play |
 
-**All games** lists the eight and can walk you to one.
+Every game has its own place: the green, the pagoda, the school yard, the river beach, the market, the farm and more. **All games** lists the fifteen and can take you to one. The small **map** (M) shows where you are and jumps to any place.
+
+**The house.** Climb the steps. Sit on the stool, bed or hammock, switch the lamp and fan, and press **Arrange the house** to add, move, turn (R) or put away furniture. It is remembered on your device.
+
+**The table for the New Year Devada** stands on the green, with another in the house. Light incense and a speaker tells you what is on it.
+
+**Listen first.** “How to play” is a narrated lesson: a person explains, captions follow in your language, and the game plays behind it.
 
 ## The games and their keys
 
@@ -42,6 +48,13 @@ Escape pauses. Every control also has an on-screen button. **Classic** follows o
 | Sdaech Chong ស្ដេចចង់        | Whisper who the other side will send                      | 1, 2, 3                                      |
 | Kouh Traloak គោះត្រឡោក      | Seven slow shell claps, or a race on corded shells        | Space, or alternate A and D                  |
 | Lort Antaek លោតអន្ទាក់       | Jump into the ring over low arms; then guard the ring     | A/D move, Space jump or raise arms           |
+| Kham Pekuok ខាំប៉ិគក់          | Bite the jicama on a string, no hands                     | Space when it swings to your mouth           |
+| Ram Kaoey រាំកៅអី            | Dance, then sit when the music stops                      | Space sit, A/D pace                          |
+| Boum Teuk បូមទឹកដាក់ដប        | Carry water in your mouth and fill the bottle             | Hold Space, then alternate A and D           |
+| Pongrat Kon Kramom         | Tap a couple, run round, swap partners                    | Space tap and swap, A/D run                  |
+| Lout Bav លោតបាវ            | Hop to the line in a sack without falling                 | Space hop, A/D balance                       |
+| Dandeum Sloek ដណ្ដើមស្លឹកឈើ   | Snatch the leaves when your number is called              | WASD, Space grab                             |
+| Veay Kaom វាយក្អម           | Blindfolded: follow the voices and break the pot          | WASD, Space hit                              |
 
 Also inside: **King's Challenges** (Sdaech Chong; 2–6 people) and **Shell Claps to the beat** (Kouh Traloak).
 
@@ -56,6 +69,7 @@ Also inside: **King's Challenges** (Sdaech Chong; 2–6 people) and **Shell Clap
 | `src/games/core/loop.ts`                           | Turns display frames and key presses into fixed steps                                                                                                                                                                                          |
 | `src/scene/`                                       | Characters, pose clips, hand and foot IK, cloth, the courtyard, the director                                                                                                                                                                   |
 | `src/store/`, `src/audio/`, `src/ui/`, `src/i18n/` | Session and preferences, synthesized sound, interface, the two dictionaries                                                                                                                                                                    |
+| `src/tutorial/`, `public/voice/`, `tools/voice/`   | Narrated lessons: the words, the recordings and how they were prepared                                                                                                                                                                         |
 | `tools/`                                           | Generators for every mesh, plus the capture scripts                                                                                                                                                                                            |
 | `art/export/`                                      | The four leads as ordinary glTF files with 58 named animation clips each, for Blender and similar tools                                                                                                                                        |
 | `tests/`                                           | Rule tests, browser checks and an autopilot that plays full matches with real key presses                                                                                                                                                      |
@@ -89,4 +103,4 @@ Browser scripts use the Chrome already installed on the computer. Set `BASE` to 
 - Because the connection is direct, devices in a room can learn each other's internet address, as in a call. Share room codes with people you know.
 - Some mobile networks block direct connections. A relay (TURN) server fixes that. Set `NEXT_PUBLIC_RELAY` to a JSON ICE server entry when building if you have one.
 - The room lives on the phone of whoever made it, and closes when that page closes.
-- Every phone runs the same fixed-step game and only button presses travel. Chol Chhoung, Teanh Proat, Chab Kon Khlaeng and Lort Antaek (Classic) and every shell game are played at the same moment. The others take turns while friends watch.
+- Every phone runs the same fixed-step game and only button presses travel. Chol Chhoung, Teanh Proat, Chab Kon Khlaeng and Lort Antaek (Classic) every shell game and six of the seven new games are played at the same moment (the blindfold game goes in turns). The others take turns while friends watch.

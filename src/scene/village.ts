@@ -3,10 +3,14 @@ import { audio } from '@/audio/engine';
 import type { AvatarId, GameModeId } from '@/games/core/types';
 import { modeKey, translate, type Locale } from '@/i18n';
 import { control } from '@/village/control';
-import { nearest, SPAWN, type Spot, SPOT_LIST, SPOTS } from '@/village/spots';
-import { clearDistance, SOLIDS, type Solid, WALK, Walker } from '@/village/walk';
+import { indoors, upstairs } from '@/village/house';
+import { MAP_FLOORS, MAP_SOLIDS } from '@/village/map';
+import { arrival, FAR, nearest, SPAWN, type Spot, SPOT_LIST, SPOTS } from '@/village/spots';
+import { clearDistance, groundAt, SOLIDS, type Solid, WALK, Walker } from '@/village/walk';
 import type { Actor } from './actor';
 import type { ClipName } from './clips';
+import { branch, bucket, clayPot, sack, stool } from './festkit';
+import { Home } from './home';
 import { Chhoung, groundRing, redWeave, Rope, seat, seedGeometry, shellGeo } from './props';
 import { type CastId, damp, disposeTree, EVERYONE, v3 } from './view';
 import type { World } from './world';
@@ -22,7 +26,21 @@ const HOSTS: Record<GameModeId, CastId> = {
   'sdaech-chong': 'veha',
   'kouh-traloak': 'sreypov',
   'lort-antaek': 'chan',
+  'kham-pekuok': 'maly',
+  'ram-kaoey': 'sreypov',
+  'boum-teuk': 'rith',
+  pongrat: 'bopha',
+  'lout-bav': 'sokha',
+  'dandeum-sloek': 'sokha',
+  'veay-kaom': 'chan',
 };
+/** Nobody stands in two places you could see at once. */
+function hostOf(m: GameModeId, avatar: CastId): CastId {
+  if (HOSTS[m] !== avatar) return HOSTS[m];
+  const s = SPOTS[m],
+    close = SPOT_LIST.filter((o) => o !== s && Math.hypot(o.x - s.x, o.z - s.z) < 65).map((o) => HOSTS[o.mode]);
+  return EVERYONE.find((e) => e !== avatar && !close.includes(e)) ?? EVERYONE.find((e) => e !== avatar)!;
+}
 const DOING: Record<GameModeId, ClipName> = {
   'chol-chhoung': 'idleDara',
   'bos-angkunh': 'crouchAim',
@@ -32,6 +50,13 @@ const DOING: Record<GameModeId, ClipName> = {
   'sdaech-chong': 'king',
   'kouh-traloak': 'clapLoop',
   'lort-antaek': 'ready',
+  'kham-pekuok': 'idle',
+  'ram-kaoey': 'clapLoop',
+  'boum-teuk': 'idle',
+  pongrat: 'idle',
+  'lout-bav': 'ready',
+  'dandeum-sloek': 'idle',
+  'veay-kaom': 'ready',
 };
 const STANDS = (m: GameModeId) => !['leak-kanseng', 'sdaech-chong', 'bos-angkunh', 'teanh-proat'].includes(m);
 interface Place {
@@ -105,7 +130,7 @@ function nameTag(name: string) {
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** The village you walk around in between games. Eight friends each look after one game. */
+/** The village you walk around in between games. Every game has its own place, with a friend who looks after it. */
 export class Village {
   readonly root = new THREE.Group();
   readonly walker = new Walker();
@@ -113,7 +138,9 @@ export class Village {
   avatar: AvatarId = 'dara';
   near: GameModeId | null = null;
   /** the game someone asked to be taken to */ heading: GameModeId | null = null;
-  readonly cam = { at: v3(0, 1.3, 9), yaw: 0, pitch: 0.26, dist: 5.4, want: 5.4, free: 9 };
+  readonly cam = { at: v3(0, 1.3, 9), yaw: 0, pitch: 0.26, tilt: 0.26, dist: 5.4, want: 5.4, free: 9 };
+  readonly home: Home;
+  private blocks: Solid[] = [];
   private places: Place[] = [];
   private arrow: THREE.Mesh;
   private target: THREE.Mesh;
@@ -131,6 +158,8 @@ export class Village {
     private hooks: VillageHooks,
   ) {
     this.walker.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
+    this.home = new Home(world, () => this.solidify());
+    this.root.add(this.home.root);
     this.arrow = new THREE.Mesh(
       new THREE.ConeGeometry(0.2, 0.36, 4).rotateX(Math.PI),
       new THREE.MeshBasicMaterial({ color: '#c83e37', toneMapped: false }),
@@ -141,9 +170,13 @@ export class Village {
   }
   async build(avatar: AvatarId) {
     await this.world.village();
-    this.walker.setSolids([...SOLIDS, ...this.solids()]);
+    this.home.build();
     await Promise.all([this.cast(avatar), ...SPOT_LIST.map((s) => this.image(s.mode))]);
     this.relabel(this.label.locale, this.label.done);
+  }
+  private solidify() {
+    this.blocks = [...SOLIDS, ...MAP_SOLIDS, ...this.solids(), ...this.home.solids()];
+    this.walker.setSolids(this.blocks, MAP_FLOORS);
   }
   private image(m: GameModeId) {
     return new Promise<void>((ok) => {
@@ -159,6 +192,7 @@ export class Village {
       me = await this.hooks.make(avatar, true);
     if (t !== this.token) return me.dispose();
     this.player?.dispose();
+    this.home.forget();
     this.player = me;
     this.avatar = avatar;
     me.mood = 'grin';
@@ -168,8 +202,7 @@ export class Village {
   }
   /** resolves once every friend is at their game */ settled: Promise<void> = Promise.resolve();
   private async hosts(avatar: AvatarId, t: number) {
-    const spare = EVERYONE.find((e) => e !== avatar && !Object.values(HOSTS).includes(e)) ?? avatar,
-      who = (m: GameModeId): CastId => (HOSTS[m] === avatar ? spare : HOSTS[m]);
+    const who = (m: GameModeId) => hostOf(m, avatar);
     await Promise.all(
       SPOT_LIST.map(async (s) => {
         const old = this.places.find((p) => p.spot.mode === s.mode);
@@ -249,14 +282,14 @@ export class Village {
       f.at.lerp(v3(x, y, z), k);
       a.pos.copy(f.at);
       a.turnTo(yaw, dt, 11);
-      const air = y > 0.05 || f.at.y > 0.12;
+      const air = y > groundAt(MAP_FLOORS, x, z, y + 0.1) + 0.12;
       if (air !== f.air) {
         f.air = air;
         if (air) a.play('jumpAir', { fade: 0.1, restart: true });
         else a.play('land', { fade: 0.06, restart: true });
       } else if (!air) {
         if (sp > 0.25 || was > 0.12) a.walk(0.14);
-        else if (a.current === 'walk' || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
+        else if (['walk', 'king', 'sitChat'].includes(a.current) || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
       }
       a.lookAt = f.at.distanceTo(me) < 4 ? me.clone() : null;
       a.update(dt);
@@ -281,7 +314,7 @@ export class Village {
     const m = spot.mode,
       [hx, hz] = spot.host,
       // everyone looks past the circle toward the open yard, so you meet faces and not backs
-      home = m === 'teanh-proat' ? -Math.PI / 2 : Math.atan2(spot.x * 0.4 - hx, spot.z + 2.2 - hz);
+      home = m === 'teanh-proat' ? -Math.PI / 2 : Math.atan2(spot.x - 0.3 - hx, spot.z + 2.2 - hz);
     actor.teleport(hx, hz, home, m === 'sdaech-chong' ? 0.06 : 0).play(DOING[m], { fade: 0 });
     actor.mood = 'grin';
     this.root.add(actor.group);
@@ -446,6 +479,45 @@ export class Village {
         a.pos.y = k > 0 && k < 1 ? 4 * 0.5 * k * (1 - k) : 0;
       };
     }
+    if (m === 'ram-kaoey') {
+      ['#c8352f', '#2f6fb3', '#2f8a57'].forEach((c, i) => put(stool(c), (i - 1) * 0.62, 0, 1.0 + (i % 2) * 0.28));
+      return null;
+    }
+    if (m === 'boum-teuk') {
+      put(bucket(), -0.15, 0, 0.72);
+      return null;
+    }
+    if (m === 'veay-kaom') {
+      for (const [x, z] of [
+        [-0.5, 0.75],
+        [0.05, 0.95],
+      ])
+        put(clayPot(), x, 0.37, z);
+      return null;
+    }
+    if (m === 'lout-bav') {
+      const k = put(sack(), 0.55, 0, 0.45);
+      k.scale.y = 0.62;
+      return null;
+    }
+    if (m === 'dandeum-sloek' || m === 'kham-pekuok') {
+      const o =
+        m === 'kham-pekuok'
+          ? new THREE.Mesh(
+              new THREE.SphereGeometry(0.1, 24, 16).scale(1, 0.82, 1),
+              new THREE.MeshStandardMaterial({ color: '#b98a50', roughness: 0.75 }),
+            )
+          : branch();
+      o.traverse((c) => (c.castShadow = true));
+      g.add(o);
+      const goal = { pos: v3(-0.2, 1.08, 0.32), weight: 1 };
+      a.goals.R = goal;
+      return (_, t) => {
+        a.goals.R = a.current === 'wave' ? null : goal;
+        a.hand('R', o.position, 0.07, m === 'kham-pekuok' ? 0.09 : 0.03);
+        if (m === 'dandeum-sloek') o.rotation.set(0.35, a.yaw, Math.sin(t * 2) * 0.12);
+      };
+    }
     return null;
   }
   private drop(p: Place) {
@@ -512,7 +584,6 @@ export class Village {
   }
   show(on: boolean) {
     this.root.visible = on;
-    this.world.showVillage(on);
     if (!on) {
       this.walker.goal = null;
       this.world.focusShadow(0, 0, 9.5);
@@ -522,6 +593,13 @@ export class Village {
   /** Walk to a game by itself, for anyone who would rather pick from the list. */
   goTo(m: GameModeId) {
     const s = SPOTS[m];
+    if (this.home.seat) this.home.stand(this.walker);
+    this.home.arrange(false);
+    if (Math.hypot(this.walker.x - s.x, this.walker.z - s.z) > FAR || this.walker.y > 1) {
+      const a = arrival(s);
+      this.walker.place(a.x, a.z, Math.PI);
+      this.look(a.x, a.z);
+    }
     this.heading = m;
     this.walker.goal = { x: s.x, z: s.z + 0.5, near: 0.55 };
     this.cam.free = 9;
@@ -530,9 +608,17 @@ export class Village {
   standAt(m: GameModeId) {
     const s = SPOTS[m];
     this.walker.place(s.x, s.z + 1.15, Math.PI);
-    this.cam.yaw = 0;
-    this.cam.at.set(s.x, 1.3, s.z + 1.15);
+    this.look(s.x, s.z + 1.15);
     this.near = null;
+  }
+  /** put the camera straight behind someone who just arrived */
+  private look(x: number, z: number) {
+    this.cam.yaw = 0;
+    this.cam.at.set(x, 1.3, z);
+  }
+  /** E, or the button that says what you can do here */
+  act() {
+    if (this.player) this.home.press(this.walker, this.player);
   }
   tap(ndc: THREE.Vector2, camera: THREE.Camera) {
     this.ray.setFromCamera(ndc, camera);
@@ -544,7 +630,7 @@ export class Village {
     const o = this.ray.ray.origin,
       d = this.ray.ray.direction;
     if (d.y > -0.02) return;
-    const k = -o.y / d.y,
+    const k = (this.walker.y - o.y) / d.y,
       x = o.x + d.x * k,
       z = o.z + d.z * k;
     if (k > 26) return;
@@ -572,24 +658,34 @@ export class Village {
       sy = C.stick.y + (K.down ? 1 : 0) - (K.up ? 1 : 0),
       cy = Math.cos(c.yaw),
       sn = Math.sin(c.yaw);
-    if (C.jump) {
-      w.jump();
+    const moving = Math.hypot(sx, sy) > 0.05;
+    if (this.home.seat && (moving || C.jump || w.goal)) {
+      this.home.stand(w);
       C.jump = false;
     }
-    if (Math.hypot(sx, sy) > 0.05) this.heading = null;
-    const k = w.update(dt, { x: sx * cy + sy * sn, z: -sx * sn + sy * cy }),
+    if (C.jump) {
+      if (!this.home.busy) w.jump();
+      C.jump = false;
+    }
+    if (moving) this.heading = null;
+    const free = !this.home.seat && !this.home.busy,
+      k = w.update(dt, free ? { x: sx * cy + sy * sn, z: -sx * sn + sy * cy } : { x: 0, z: 0 }),
       x = w.px + (w.x - w.px) * k,
       z = w.pz + (w.z - w.pz) * k,
       y = w.py + (w.y - w.py) * k,
       a = this.player,
       sp = w.speed;
     if (!w.goal && this.heading) this.heading = null;
-    a.pos.set(x, y, z);
-    a.yaw = w.yaw;
-    if (!w.grounded) {
+    const posed = this.home.update(dt, w, a);
+    if (!posed) {
+      a.pos.set(x, y, z);
+      a.yaw = w.yaw;
+    }
+    if (posed) this.airborne = false;
+    else if (!w.grounded && (w.vy > 0 || this.airborne || y > groundAt(MAP_FLOORS, x, z, y) + 0.3)) {
       if (!this.airborne) {
         a.play('jumpAir', { fade: 0.1, restart: true });
-        this.world.puff(x, z, 3, 0.6);
+        if (y < 1) this.world.puff(x, z, 3, 0.6);
         audio.jump();
       }
       this.airborne = true;
@@ -597,11 +693,11 @@ export class Village {
       if (this.airborne) {
         this.airborne = false;
         a.play('land', { fade: 0.06, restart: true });
-        this.world.puff(x, z, 5, 0.9);
+        if (y < 1) this.world.puff(x, z, 5, 0.9);
         audio.step({ v: 1.2 });
       }
       if (sp > 0.25 && !(a.current === 'land' && a.time < 0.1)) a.walk(0.14);
-      else if (a.current === 'walk' || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
+      else if (['walk', 'king', 'sitChat'].includes(a.current) || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
     }
     const went = Math.hypot(w.x - w.px, w.z - w.pz) > 1e-5 ? sp * dt : 0;
     this.walked += went;
@@ -613,10 +709,10 @@ export class Village {
     if (this.strode > 1.02) {
       this.strode = 0;
       audio.step({ v: 0.5, pan: Math.random() * 0.2 - 0.1 });
-      if (sp > 3) this.world.puff(x, z, 1, 0.5);
+      if (sp > 3 && y < 0.05) this.world.puff(x, z, 1, 0.5);
     }
     // where we are
-    const near = nearest(w.x, w.z, this.near);
+    const near = w.y > 1 ? null : nearest(w.x, w.z, this.near);
     if (near !== this.near) {
       this.near = near;
       this.hooks.near(near);
@@ -637,7 +733,13 @@ export class Village {
       const dx = w.x - p.spot.host[0],
         dz = w.z - p.spot.host[1],
         d = Math.hypot(dx, dz),
-        greeting = this.t - p.greet < 1.7;
+        greeting = this.t - p.greet < 1.7,
+        seen = d < 46,
+        props = p.actor.group.userData.props as THREE.Group | undefined;
+      // far away, nobody needs to be drawn or moved
+      p.actor.group.visible = p.sign.visible = p.ring.visible = seen;
+      if (props) props.visible = seen;
+      if (!seen) continue;
       if (!greeting && p.actor.current === 'wave') p.actor.play(DOING[p.spot.mode], { fade: 0.25 });
       p.actor.lookAt = d < 5.5 ? head.clone() : null;
       p.actor.mood = d < 2.6 ? 'laugh' : 'grin';
@@ -657,7 +759,7 @@ export class Village {
       p.sign.rotation.y += wrap(cam - p.sign.rotation.y) * damp(6, dt);
       if (on) look = p.actor.joint('head', v3());
     }
-    a.lookAt = look;
+    if (!posed) a.lookAt = look;
     a.update(dt);
     this.friends(dt, head);
     // guides
@@ -673,17 +775,38 @@ export class Village {
         side = Math.sin(behind);
       c.yaw = wrap(c.yaw + side * damp(w.goal ? 1.6 : 0.75, dt) * Math.min(1, sp / WALK.run));
     }
-    const want = Math.min(
-      clearDistance(x, z, Math.sin(c.yaw), Math.cos(c.yaw), c.want * (narrow ? 1.18 : 1) * Math.cos(c.pitch)) / Math.cos(c.pitch),
-      c.want * (narrow ? 1.18 : 1),
-    );
+    const inside = indoors(w.x, w.y, w.z),
+      up = upstairs(w.x, w.y, w.z),
+      pitch = up ? Math.max(c.pitch, 0.42) : c.pitch,
+      reach = Math.min(c.want, inside ? 4.9 : 9) * (narrow ? 1.18 : 1),
+      want = up
+        ? reach
+        : Math.min(
+            clearDistance(
+              x,
+              z,
+              Math.sin(c.yaw),
+              Math.cos(c.yaw),
+              reach * Math.cos(pitch),
+              this.blocks,
+              y + 1.3,
+              Math.tan(pitch),
+            ) / Math.cos(pitch),
+            reach,
+          );
+    this.home.cutaway(w, c.yaw);
+    c.tilt += (pitch - c.tilt) * damp(6, dt);
     c.dist += (want - c.dist) * damp(want < c.dist ? 14 : 3.5, dt);
-    head.set(x, 1.28 + y * 0.45, z);
+    // a jump moves the picture less than climbing the steps does
+    const base = groundAt(MAP_FLOORS, x, z, y + 0.05);
+    head.set(x, 1.28 + base + (y - base) * 0.45, z);
     c.at.lerp(head, damp(reduced ? 60 : 12, dt));
-    this.world.focusShadow(c.at.x - Math.sin(c.yaw) * 2.5, c.at.z - Math.cos(c.yaw) * 2.5, 10.5);
+    this.world.focusShadow(c.at.x - Math.sin(c.yaw) * 4, c.at.z - Math.cos(c.yaw) * 4, 13);
+    this.world.lamps(c.at.x, c.at.z);
   }
   dispose() {
     this.token++;
+    this.home.dispose();
     this.player?.dispose();
     this.places.forEach((p) => this.drop(p));
     this.places = [];

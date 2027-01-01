@@ -352,18 +352,19 @@ export function Pads({ hud }: { hud: Hud }) {
           </Row>
         );
       case 'hunt':
+      case 'snatch':
       case 'stick':
         return touch ? (
           <Row wide>
-            <Stick label={t('pad.stick')} />
+            <Stick label={t(s === 'stick' ? 'pad.stick' : 'pad.move')} />
             <Pad
               k="act"
               main
               big
               round
               disabled={off}
-              icon={s === 'hunt' ? 'foot' : 'shield'}
-              label={t(s === 'hunt' ? 'pad.dash' : 'pad.block')}
+              icon={s === 'hunt' ? 'foot' : s === 'snatch' ? 'hand' : 'shield'}
+              label={t(s === 'hunt' ? 'pad.dash' : s === 'snatch' ? 'pad.grab' : 'pad.block')}
             />
           </Row>
         ) : (
@@ -381,8 +382,8 @@ export function Pads({ hud }: { hud: Hud }) {
               main
               big
               disabled={off}
-              icon={s === 'hunt' ? 'foot' : 'shield'}
-              label={t(s === 'hunt' ? 'pad.dash' : 'pad.block')}
+              icon={s === 'hunt' ? 'foot' : s === 'snatch' ? 'hand' : 'shield'}
+              label={t(s === 'hunt' ? 'pad.dash' : s === 'snatch' ? 'pad.grab' : 'pad.block')}
               hint="Space"
             />
           </Row>
@@ -469,6 +470,76 @@ export function Pads({ hud }: { hud: Hud }) {
               </button>
             ))}
           </div>
+        );
+      case 'bite':
+        return (
+          <Row>
+            <Pad k="act" main big disabled={off} icon="hand" label={t('pad.bite')} hint="Space" className="pad-wide" />
+          </Row>
+        );
+      case 'dance':
+        return (
+          <Row wide={touch}>
+            <div className="flex gap-2">
+              <Pad k="left" disabled={off} icon="left" label={t('pad.slower')} hint="A" className="pad-dir" />
+              <Pad k="right" disabled={off} icon="right" label={t('pad.faster')} hint="D" className="pad-dir" />
+            </div>
+            <Pad k="act" main big round disabled={off} icon="hand" label={t('pad.sitNow')} hint="Space" />
+          </Row>
+        );
+      case 'sip':
+      case 'pour':
+        return (
+          <Row>
+            <Pad
+              key="hold"
+              k="act"
+              main
+              big
+              disabled={off}
+              icon="hand"
+              label={t(s === 'sip' ? 'pad.sip' : 'pad.pour')}
+              hint="Space"
+              className="pad-wide"
+            />
+          </Row>
+        );
+      case 'tap':
+      case 'swap':
+        return (
+          <Row>
+            <Pad
+              k="act"
+              main
+              big
+              disabled={off}
+              icon="hand"
+              label={t(s === 'tap' ? 'pad.tap' : 'pad.swap')}
+              hint="Space"
+              className="pad-wide"
+            />
+          </Row>
+        );
+      case 'hop':
+        return (
+          <Row wide={touch}>
+            <div className="flex gap-2">
+              <Pad k="left" disabled={off} icon="left" label={t('pad.leanLeft')} hint="A" className="pad-dir" />
+              <Pad k="right" disabled={off} icon="right" label={t('pad.leanRight')} hint="D" className="pad-dir" />
+            </div>
+            <Pad k="act" main big round disabled={off} icon="up" label={t('pad.hop')} hint="Space" />
+          </Row>
+        );
+      case 'blind':
+        return (
+          <Row wide={touch}>
+            <div className="flex items-end gap-2">
+              <Pad k="left" disabled={off} icon="left" label={t('pad.turnLeft')} hint="A" className="pad-dir" />
+              <Pad k="up" disabled={off} icon="up" label={t('pad.forward')} hint="W" className="pad-dir" />
+              <Pad k="right" disabled={off} icon="right" label={t('pad.turnRight')} hint="D" className="pad-dir" />
+            </div>
+            <Pad k="act" main big round disabled={off} icon="hand" label={t('pad.hit')} hint="Space" />
+          </Row>
         );
       default:
         return null;

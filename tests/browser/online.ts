@@ -70,6 +70,8 @@ const ORDER: Record<string, string[]> = {
 };
 for (const m of ['chol-chhoung', 'bos-angkunh', 'teanh-proat', 'leak-kanseng', 'chab-kon-khlaeng', 'lort-antaek'])
   ORDER[m] = ['classic', 'main'];
+for (const m of ['kham-pekuok', 'ram-kaoey', 'boum-teuk', 'pongrat', 'lout-bav', 'dandeum-sloek', 'veay-kaom'])
+  ORDER[m] = ['classic'];
 /** Scripted players on every phone. They also press "I'm ready" on their own turn. */
 export async function play(ps: Page[], limit = 240000) {
   for (const p of ps) {

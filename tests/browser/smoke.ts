@@ -292,7 +292,7 @@ jobs.sound = async () => {
     });
   check((await live()) > 0.0005, 'the village can be heard');
   const set = (v: object) => page.evaluate((x) => (window as unknown as Kp).khmerPlay.prefs.getState().set(x), v);
-  await set({ levels: { effects: 1, ambience: 0 } });
+  await set({ levels: { effects: 1, ambience: 0, voice: 1 } });
   await page.waitForTimeout(1100);
   check((await live()) < 0.0005, 'village sounds turned down to nothing are silent');
   await page.evaluate(() => (window as any).khmerPlay.audio.drum({}));
@@ -404,7 +404,7 @@ jobs.webgl = async () => {
     /[\u1780-\u17ff]/.test((await page.locator('.stage').textContent()) ?? ''),
     'no WebGL: explained in Khmer with a way to retry',
   );
-  await page.locator('.village-side button').first().click();
+  await page.locator('.village-side .tool-wide').first().click();
   await page.locator('dialog[open]').waitFor();
   await page.locator('.games-detail .btn-line').first().click();
   await page.waitForTimeout(300);
@@ -450,6 +450,13 @@ jobs.leaks = async () => {
       'sdaech-chong',
       'kouh-traloak',
       'lort-antaek',
+      'kham-pekuok',
+      'ram-kaoey',
+      'boum-teuk',
+      'pongrat',
+      'lout-bav',
+      'dandeum-sloek',
+      'veay-kaom',
       'chol-chhoung',
     ])
       await page.evaluate((x) => (window as unknown as Kp).khmerPlay.session.preview(x), m);

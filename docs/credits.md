@@ -1,6 +1,12 @@
 # Credits and licences
 
-**Made for this project.** All characters, clothes, animation, courtyard, props, thumbnails and portraits come from the scripts in `tools/` and `src/scene/`. Sounds are synthesized in `src/audio/engine.ts`; there are no recordings or borrowed songs. Every cue is listed in [sound-manifest.json](sound-manifest.json). The header mark and the interface icons are drawn in code.
+**Made for this project.** All characters, clothes, animation, courtyard, props, thumbnails and portraits come from the scripts in `tools/` and `src/scene/`. Sound effects are synthesized in `src/audio/engine.ts`; no songs are borrowed. The only recordings are the voices below. Every cue is listed in [sound-manifest.json](sound-manifest.json). The header mark and the interface icons are drawn in code.
+
+**Voices.** The narrators are real people, native speakers from Cambodia, reading aloud. No voice is made by a computer. The 67 lines in `public/voice/` come from the **Khmer ASR Cultural Dataset** by **Digital Divide Data**, licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+- Official page: [Mozilla Data Collective](https://datacollective.mozillafoundation.org/datasets/cml9h5vgc01bxmn075sjeftek). Downloaded from the public copy [rinabuoy/khmer-speech-dataset](https://huggingface.co/datasets/rinabuoy/khmer-speech-dataset), which carries the same licence.
+- **Changes:** we chose single sentences, trimmed silence, removed low rumble, matched loudness and saved them as MP3. The adapted clips stay under CC BY-SA 4.0. The English captions are our translation.
+- Each line's number in the collection is in `src/tutorial/voices.ts`. The speakers are anonymous; please do not try to identify them. Neither they nor Digital Divide Data endorse this game.
 
 **Supplied by the project owner.** The Khmer Play – New Year emblem (`public/brand/`) is a resized copy of the owner's logo. The four concept pictures in `brief/Art` set the art direction. They are not used as textures or sprites. The pictures in `brief-upgrade/Visuals` were used the same way. Rights to both stay with the owner.
 

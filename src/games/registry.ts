@@ -12,6 +12,13 @@ import { ChabSim } from './chab-kon-khlaeng/sim';
 import { SdaechSim } from './sdaech-chong/sim';
 import { KouhSim } from './kouh-traloak/sim';
 import { LortSim } from './lort-antaek/sim';
+import { KhamSim } from './kham-pekuok/classic';
+import { RamSim } from './ram-kaoey/classic';
+import { BoumSim } from './boum-teuk/classic';
+import { PongSim } from './pongrat/classic';
+import { LoutSim } from './lout-bav/classic';
+import { SloekSim } from './dandeum-sloek/classic';
+import { KaomSim } from './veay-kaom/classic';
 
 export interface ModeInfo {
   id: GameModeId;
@@ -106,12 +113,83 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     hasPractice: false,
     source: 'https://intocambodia.org/content/lout-an-taek-or-jumping-the-trap-game',
   },
+  'kham-pekuok': {
+    id: 'kham-pekuok',
+    difficulty: 'easy',
+    humans: '1–2',
+    seconds: '35',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/kham-peh-kouk-or-bite-the-jicama-game',
+  },
+  'ram-kaoey': {
+    id: 'ram-kaoey',
+    difficulty: 'easy',
+    humans: '1–2',
+    seconds: '40–70',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://datacollective.mozillafoundation.org/datasets/cml9h5vgc01bxmn075sjeftek',
+  },
+  'boum-teuk': {
+    id: 'boum-teuk',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '60',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/bohm-toek-dak-dorb-or-bottle-filling-game',
+  },
+  pongrat: {
+    id: 'pongrat',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '60–90',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/pong-raot-koun-kromom-or-bride-kidnaping-game',
+  },
+  'lout-bav': {
+    id: 'lout-bav',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '45',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/lout-bav-or-jumping-bag-game',
+  },
+  'dandeum-sloek': {
+    id: 'dandeum-sloek',
+    difficulty: 'hard',
+    humans: '1–2',
+    seconds: '40–80',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/dan-derm-sloek-chhoer-or-leaves-racing-game',
+  },
+  'veay-kaom': {
+    id: 'veay-kaom',
+    difficulty: 'medium',
+    humans: '1–2',
+    seconds: '60–120',
+    maxLocal: 2,
+    variants: ['classic'],
+    hasPractice: false,
+    source: 'https://intocambodia.org/content/veay-kaom-or-hit-the-earthen-pot',
+  },
 };
 export const CLAPS_SOURCE = 'https://intocambodia.org/content/kuos-tro-loak-or-hit-the-coconut-shell-game';
 
 /** Played by two people at the same moment when they are on separate phones. The rest pass the turn back and forth. */
 export const isLive = (mode: GameModeId, variant: VariantId) =>
   mode === 'kouh-traloak' ||
+  ['kham-pekuok', 'ram-kaoey', 'boum-teuk', 'pongrat', 'lout-bav', 'dandeum-sloek'].includes(mode) ||
   (variant === 'classic' && ['chol-chhoung', 'teanh-proat', 'chab-kon-khlaeng', 'lort-antaek'].includes(mode));
 
 /** Every mode is created the same way. Only the seed game waits, for its rigid-body solver. */
@@ -136,5 +214,19 @@ export async function createSim(cfg: MatchConfig): Promise<Sim> {
       return cfg.variant === 'race' ? new RaceSim(cfg) : new KouhSim(cfg);
     case 'lort-antaek':
       return cfg.variant === 'classic' ? new LortClassicSim(cfg) : new LortSim(cfg);
+    case 'kham-pekuok':
+      return new KhamSim(cfg);
+    case 'ram-kaoey':
+      return new RamSim(cfg);
+    case 'boum-teuk':
+      return new BoumSim(cfg);
+    case 'pongrat':
+      return new PongSim(cfg);
+    case 'lout-bav':
+      return new LoutSim(cfg);
+    case 'dandeum-sloek':
+      return new SloekSim(cfg);
+    case 'veay-kaom':
+      return new KaomSim(cfg);
   }
 }

@@ -4,23 +4,7 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import {
-  type V3,
-  add,
-  cone,
-  cross,
-  displace,
-  ellipsoid,
-  lerp3,
-  mix,
-  mul,
-  noise3,
-  norm,
-  rng,
-  smooth,
-  sub,
-  union,
-} from './lib/sdf';
+import { type V3, add, cone, cross, displace, lerp3, mix, mul, noise3, norm, rng, smooth, sub, union } from './lib/sdf';
 import { type Mesh, type Rgb, append, emptyMesh, hex, mixRgb, part, recomputeNormals, sweep } from './lib/mesh';
 import { kramaPng } from './lib/textures';
 import { writeGlb } from './lib/glb';
@@ -28,15 +12,15 @@ import { writeGlb } from './lib/glb';
 const R = rng(2027),
   rr = (a: number, b: number) => a + (b - a) * R(),
   TAU = Math.PI * 2;
-const jit = (c: Rgb, k = 0.12): Rgb => mul(c, 1 + (R() - 0.5) * 2 * k) as Rgb;
-type Xf = (p: V3) => V3;
-const xf = (t: V3, yaw = 0, s = 1): Xf => {
+export const jit = (c: Rgb, k = 0.12): Rgb => mul(c, 1 + (R() - 0.5) * 2 * k) as Rgb;
+export type Xf = (p: V3) => V3;
+export const xf = (t: V3, yaw = 0, s = 1): Xf => {
   const c = Math.cos(yaw),
     n = Math.sin(yaw);
   return ([x, y, z]) => [(x * c + z * n) * s + t[0], y * s + t[1], (-x * n + z * c) * s + t[2]];
 };
 const rotN = (f: Xf, n: V3): V3 => norm(sub(f(n), f([0, 0, 0])));
-const place = (m: Mesh, f: Xf): Mesh => {
+export const place = (m: Mesh, f: Xf): Mesh => {
   for (let i = 0; i < m.pos.length; i += 3) {
     const p = f([m.pos[i], m.pos[i + 1], m.pos[i + 2]]),
       n = rotN(f, [m.nor[i], m.nor[i + 1], m.nor[i + 2]]);
@@ -50,7 +34,7 @@ const place = (m: Mesh, f: Xf): Mesh => {
   return m;
 };
 /** Box between two points: width across `side`, thickness across the third axis. */
-function beam(a: V3, b: V3, w: number, t: number, c: Rgb, rough = 0.9, up: V3 = [0, 1, 0]): Mesh {
+export function beam(a: V3, b: V3, w: number, t: number, c: Rgb, rough = 0.9, up: V3 = [0, 1, 0]): Mesh {
   const T = norm(sub(b, a));
   let N = sub(up, mul(T, T[0] * up[0] + T[1] * up[1] + T[2] * up[2]));
   if (Math.hypot(...N) < 0.05) N = sub([1, 0, 0], mul(T, T[0]));
@@ -76,7 +60,15 @@ function beam(a: V3, b: V3, w: number, t: number, c: Rgb, rough = 0.9, up: V3 = 
   quad([corner(a, -1, 1), corner(a, 1, 1), corner(a, 1, -1), corner(a, -1, -1)], mul(T, -1));
   return m;
 }
-const tube = (pts: V3[], r0: number, r1: number, c: Rgb | ((t: number, a: number) => Rgb), rough = 0.85, seg = 8, sides = 8) =>
+export const tube = (
+  pts: V3[],
+  r0: number,
+  r1: number,
+  c: Rgb | ((t: number, a: number) => Rgb),
+  rough = 0.85,
+  seg = 8,
+  sides = 8,
+) =>
   sweep(pts, {
     seg,
     sides,
@@ -86,7 +78,7 @@ const tube = (pts: V3[], r0: number, r1: number, c: Rgb | ((t: number, a: number
     rough,
     up: [0.123, 0.3, 0.945],
   });
-function lathe(prof: [number, number][], c: Rgb | ((y: number) => Rgb), rough: number, n = 22): Mesh {
+export function lathe(prof: [number, number][], c: Rgb | ((y: number) => Rgb), rough: number, n = 22): Mesh {
   const m = emptyMesh();
   prof.forEach(([r, y]) => {
     for (let k = 0; k <= n; k++) {
@@ -106,7 +98,7 @@ function lathe(prof: [number, number][], c: Rgb | ((y: number) => Rgb), rough: n
   recomputeNormals(m, true, 0.3);
   return m;
 }
-const ball = (c: V3, r: V3, col: Rgb, rough: number, n = 10) => {
+export const ball = (c: V3, r: V3, col: Rgb, rough: number, n = 10) => {
   const pr: [number, number][] = [];
   for (let i = 0; i <= n; i++) {
     const a = -Math.PI / 2 + (i / n) * Math.PI;
@@ -122,14 +114,14 @@ const ball = (c: V3, r: V3, col: Rgb, rough: number, n = 10) => {
   return m;
 };
 
-const wood = hex('#6d4229'),
+export const wood = hex('#6d4229'),
   woodD = hex('#4b2c1c'),
   woodL = hex('#94633d'),
   tile = hex('#b4532f'),
   bamboo = hex('#b08a4e'),
   leafG = hex('#4f8a2c');
 
-function house(): { m: Mesh; lantern: V3[] } {
+export function house(lite = false): { m: Mesh; lantern: V3[] } {
   const m = emptyMesh(),
     W = 5.4,
     Dp = 3.6,
@@ -302,8 +294,8 @@ function house(): { m: Mesh; lantern: V3[] } {
   // tiled gable roof over the body plus a lower porch roof
   const roof = (x0: number, x1: number, zc: number, half: number, yE: number, yR: number, curve: number) => {
     for (const s of [-1, 1]) {
-      const rows = 17,
-        cols = Math.round((x1 - x0) * 10),
+      const rows = lite ? 8 : 17,
+        cols = Math.round((x1 - x0) * (lite ? 4 : 10)),
         g = emptyMesh();
       const pt = (u: number, v: number): V3 => {
         const z = zc + s * half * (1 - v),
@@ -454,7 +446,7 @@ function house(): { m: Mesh; lantern: V3[] } {
       ),
     );
     append(m, tube([add(o, [0, 0.0, 0]), add(o, [0, 0.55, 0])], 0.008, 0.008, woodD, 0.9, 2, 4));
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < (lite ? 7 : 26); i++) {
       const a = R() * TAU,
         r = R() * 0.22,
         q: V3 = [o[0] + Math.cos(a) * r, o[1] + 0.06 + R() * 0.16 - r * 0.5, o[2] + Math.sin(a) * r];
@@ -464,7 +456,7 @@ function house(): { m: Mesh; lantern: V3[] } {
   return { m, lantern: [[W / 2 + P / 2, eave - 0.55, Dp / 2 + 0.25]] };
 }
 
-function stall(): { m: Mesh; cloth: Mesh } {
+export function stall(): { m: Mesh; cloth: Mesh } {
   const m = emptyMesh(),
     cloth = emptyMesh(),
     W = 2.9,
@@ -676,7 +668,7 @@ function stall(): { m: Mesh; cloth: Mesh } {
     );
   return { m, cloth };
 }
-const jar = (s: number, c: Rgb) => {
+export const jar = (s: number, c: Rgb) => {
   const m = lathe(
     (
       [
@@ -707,12 +699,12 @@ const jar = (s: number, c: Rgb) => {
   );
   return m;
 };
-const coconut = (c: V3, s = 1) => {
+export const coconut = (c: V3, s = 1) => {
   const m = ball([0, 0, 0], [0.115 * s, 0.125 * s, 0.115 * s], jit(hex('#7fa03c'), 0.14), 0.55, 9);
   append(m, ball([0, 0.118 * s, 0], [0.03, 0.02, 0.03], hex('#8a6a3a'), 0.9, 4));
   return place(m, xf(c, R() * 6));
 };
-const basket = (c: V3, r: number, h: number) =>
+export const basket = (c: V3, r: number, h: number) =>
   place(
     lathe(
       [
@@ -891,7 +883,7 @@ interface Canopy {
   p: V3;
   r: number;
 }
-function mangoTree(seed: number, scale: number): { m: Mesh; canopy: Canopy[] } {
+export function mangoTree(seed: number, scale: number, lite = false): { m: Mesh; canopy: Canopy[] } {
   const Q = rng(seed),
     bark = hex('#6f5340'),
     tips: V3[] = [],
@@ -930,11 +922,11 @@ function mangoTree(seed: number, scale: number): { m: Mesh; canopy: Canopy[] } {
     0.055,
     (p, n) => mul(bark, 0.85 + 0.25 * noise3(p[0] * 9, p[1] * 2, p[2] * 9) + 0.1 * n[1]) as Rgb,
     0.95,
-    3400,
+    lite ? 1100 : 3400,
   );
   const canopy: Canopy[] = tips.map((t) => ({ p: add(t, [0, 0.25, 0]), r: 0.78 + Q() * 0.35 }));
   canopy.push({ p: [0, 4.7, 0], r: 1.25 });
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < (lite ? 9 : 16); i++) {
     const t = tips[Math.floor(Q() * tips.length)],
       a = Q() * TAU,
       p: V3 = [t[0] + Math.cos(a) * 0.55, t[1] - 0.35 - Q() * 0.3, t[2] + Math.sin(a) * 0.55];
@@ -943,7 +935,7 @@ function mangoTree(seed: number, scale: number): { m: Mesh; canopy: Canopy[] } {
   }
   return { m: place(m, xf([0, 0, 0], 0, scale)), canopy: canopy.map((c) => ({ p: mul(c.p, scale), r: c.r * scale })) };
 }
-function sugarPalm(h: number, seed: number): Mesh {
+export function sugarPalm(h: number, seed: number): Mesh {
   const Q = rng(seed),
     m = emptyMesh(),
     bark = hex('#6a5b4b'),
@@ -1016,7 +1008,7 @@ function sugarPalm(h: number, seed: number): Mesh {
   }
   return m;
 }
-function banana(seed: number, s: number): Mesh {
+export function banana(seed: number, s: number): Mesh {
   const Q = rng(seed),
     m = emptyMesh();
   append(
@@ -1079,7 +1071,7 @@ function banana(seed: number, s: number): Mesh {
   }
   return m;
 }
-function starLantern(r: number): Mesh {
+export function starLantern(r: number): Mesh {
   const m = emptyMesh(),
     cols = ['#d8403a', '#f0c24a', '#2f7fb5', '#3f9c62', '#d9517f'];
   const pt = (i: number): V3 => {
@@ -1117,7 +1109,7 @@ function starLantern(r: number): Mesh {
     );
   return m;
 }
-function bush(Q: () => number, r: number, flower: Rgb | null): Mesh {
+export function bush(Q: () => number, r: number, flower: Rgb | null): Mesh {
   const m = emptyMesh();
   for (let i = 0; i < 70; i++) {
     const a = Q() * TAU,
@@ -1162,7 +1154,7 @@ function bush(Q: () => number, r: number, flower: Rgb | null): Mesh {
 }
 
 /** Casts rays at the given meshes and a ground plane. Returns how hidden a point is, 0 to 1. */
-function occluder(meshes: Mesh[]) {
+export function occluder(meshes: Mesh[]) {
   const occ = emptyMesh();
   for (const g of meshes) append(occ, { ...emptyMesh(), pos: g.pos, nor: g.nor, idx: g.idx });
   const gp = occ.pos.length / 3;
@@ -1203,7 +1195,7 @@ function occluder(meshes: Mesh[]) {
     return s / N;
   };
 }
-function shade(meshes: Mesh[], occlusion: ReturnType<typeof occluder>) {
+export function shade(meshes: Mesh[], occlusion: ReturnType<typeof occluder>) {
   for (const g of meshes)
     for (let i = 0; i < g.pos.length / 3; i++) {
       const o = occlusion(
@@ -1218,7 +1210,7 @@ function shade(meshes: Mesh[], occlusion: ReturnType<typeof occluder>) {
     }
 }
 /** Leaf clusters around a tree's canopy, as [x, y, z, yaw, scale, shade]. */
-function leafClusters(canopy: Canopy[], X: Xf, seed: number, Q: () => number): number[] {
+export function leafClusters(canopy: Canopy[], X: Xf, seed: number, Q: () => number): number[] {
   const out: number[] = [];
   for (const c of canopy) {
     const n = Math.round(30 * c.r * c.r + 12);
@@ -1297,14 +1289,14 @@ async function front() {
   };
   fence([-13.2, 14.6], [-1.75, 14.6]);
   fence([1.75, 14.6], [13.2, 14.6]);
-  fence([-13.2, 1.9], [-13.2, 14.6]);
-  fence([13.2, 3.1], [13.2, 14.6]);
+  fence([-13.2, 1.9], [-13.2, 6.1]);
+  fence([-13.2, 9.3], [-13.2, 14.6]);
+  fence([13.2, 6.5], [13.2, 14.6]);
   fence([-14.1, -10], [-14.1, -1]);
   fence([13.0, -10], [13.0, 0.3]);
   fence([-14.1, -10], [-7.5, -10]);
   fence([7.8, -10], [13.0, -10]);
-  // the closed end of the lane, and the festival gate
-  fence([-1.9, -10], [0.9, -10]);
+  // the festival gate
   for (const s of [-1, 1]) {
     for (const d of [0, 0.34]) post(s * (1.75 + d), 14.6, 3.5 - d * 0.5, 0.075);
     for (const y of [0.7, 1.5, 2.3])
@@ -1335,9 +1327,6 @@ async function front() {
     lantern,
     place(starLantern(0.36), (p) => add(p, [0, 3.3, 14.62])),
   );
-  for (const y of [0.35, 0.72, 1.05]) append(near, beam([-1.72, y, 14.55], [1.72, y, 14.55], 0.06, 0.06, jit(bamboo), 0.85));
-  for (let x = -1.5; x <= 1.5; x += 0.5)
-    append(near, beam([x, 0.12, 14.5], [x, 1.15, 14.5], 0.05, 0.04, jit(bamboo), 0.85, [0, 0, 1]));
   for (const [x, z, s, c] of [
     [5.2, 12.9, 0.9, '#9a5f38'],
     [5.9, 13.3, 0.7, '#84502f'],
@@ -1347,7 +1336,6 @@ async function front() {
     append(near, place(jar(s, hex(c)), xf([x, 0, z])));
   for (const [x, z, yaw] of [
     [-9.2, 12.6, 0.35],
-    [-11.9, 9.2, 1.45],
     [4.0, 13.5, 0],
   ] as const) {
     const B = xf([x, 0, z], yaw);
@@ -1360,7 +1348,7 @@ async function front() {
   for (const t of [
     { at: [-10.8, 0, 11.6] as V3, s: 1.3, seed: 53 },
     { at: [-4.6, 0, 17.4] as V3, s: 1.15, seed: 61 },
-    { at: [14.9, 0, 6.2] as V3, s: 1.2, seed: 71 },
+    { at: [15.6, 0, 9.4] as V3, s: 1.2, seed: 71 },
     { at: [5.6, 0, 17.2] as V3, s: 1.05, seed: 83 },
   ]) {
     const g = mangoTree(t.seed, t.s),
@@ -1369,32 +1357,19 @@ async function front() {
     clusters.push(...leafClusters(g.canopy, X, t.seed, Q));
   }
   for (const [x, z, s, sd] of [
-    [12.2, 5.2, 1.05, 21],
     [-12.3, 13.4, 1.15, 25],
     [3.2, 15.9, 1.0, 29],
     [-15.2, 5.8, 1.2, 33],
   ] as const)
     append(leaves, place(banana(sd, s), xf([x, 0, z], sd)));
-  for (const [x, z, hh, sd] of [
-    [-8.6, 21, 7.2, 12],
-    [1.4, 25, 7.6, 14],
-    [10.8, 20.5, 6.8, 16],
-    [-19, 9, 7.1, 18],
-    [20, 2, 7.4, 20],
-    [-21, -5, 6.9, 22],
-    [19, -9, 7.3, 24],
-  ] as const)
-    append(leaves, place(sugarPalm(hh, sd), xf([x, 0, z], sd)));
+  for (const [x, z, hh, sd] of [[17.5, 11, 7.3, 24]] as const) append(leaves, place(sugarPalm(hh, sd), xf([x, 0, z], sd)));
   const fl = [hex('#df6f93'), hex('#f0c33c'), hex('#f4f0e6')];
   for (const [x, z, r, f] of [
     [-2.6, 14.0, 0.5, 1],
     [2.6, 14.0, 0.5, 1],
     [-6.6, 14.1, 0.55, 2],
     [-3.9, 14.2, 0.38, 0],
-    [-12.6, 7.3, 0.55, 1],
     [-12.7, 2.6, 0.6, 3],
-    [12.5, 4.0, 0.5, 2],
-    [12.6, 7.0, 0.45, 1],
     [6.9, 14.0, 0.5, 3],
     [-8.1, 14.1, 0.42, 1],
     [-13.5, -5.2, 0.6, 1],
@@ -1420,8 +1395,7 @@ async function main() {
   const near = emptyMesh(),
     cloth = emptyMesh(),
     leaves = emptyMesh(),
-    lantern = emptyMesh(),
-    far = emptyMesh();
+    lantern = emptyMesh();
   const HX = xf([-9.3, 0, -6.9], 0.42),
     h = house();
   append(near, place(h.m, HX));
@@ -1624,7 +1598,7 @@ async function main() {
   const trees = [
     { at: [5.9, 0, -8.4] as V3, s: 1.18, seed: 5 },
     { at: [10.9, 0, -7.6] as V3, s: 1.3, seed: 11 },
-    { at: [-4.6, 0, -11.6] as V3, s: 1.05, seed: 23 },
+    { at: [-5.6, 0, -11.6] as V3, s: 1.05, seed: 23 },
     { at: [12.6, 0, 1.5] as V3, s: 1.15, seed: 31 },
     { at: [-13.4, 0, 0.5] as V3, s: 1.2, seed: 41 },
   ];
@@ -1645,14 +1619,7 @@ async function main() {
     [-6.35, -9.0, 1.0, 17],
   ] as const)
     if (s) append(leaves, place(banana(sd, s), xf([x, 0, z], sd)));
-  for (const [x, z, hh, sd] of [
-    [-2.9, -12.5, 7.4, 2],
-    [-0.7, -19, 6.6, 4],
-    [1.5, -27, 7.2, 6],
-    [-9.5, -21, 7.5, 8],
-    [9.5, -24, 7, 10],
-  ] as const)
-    append(leaves, place(sugarPalm(hh, sd), xf([x, 0, z], sd)));
+  for (const [x, z, hh, sd] of [[-2.9, -12.5, 7.4, 2]] as const) append(leaves, place(sugarPalm(hh, sd), xf([x, 0, z], sd)));
   const fl = hex('#df6f93');
   for (const [x, z, r, f] of [
     [-7.2, -4.1, 0.45, 1],
@@ -1666,27 +1633,6 @@ async function main() {
     [12, -0.6, 0.6, 1],
   ] as const)
     append(leaves, place(bush(Q, r, f ? fl : null), xf([x, 0, z], x)));
-  // far scenery: bunded rice fields, hedgerows and haystacks fading toward the horizon
-  for (let i = 0; i < 34; i++) {
-    const z = -34 - Q() * 26,
-      x = mix(-52, 52, i / 33) + rr(-1.5, 1.5),
-      s = 1.5 + Q() * 2.2;
-    const g = part(
-      displace(ellipsoid([0, s * 0.8, 0], [s * 1.15, s, s]), (a, b, c) => noise3(a * 1.3, b * 1.3, c * 1.3) * 0.4 * s * 0.4),
-      [-s * 1.6, 0, -s * 1.5],
-      [s * 1.6, s * 2.3, s * 1.5],
-      s * 0.15,
-      (_p, n) => mul(mixRgb(hex('#5b8a4a'), hex('#9cb878'), 0.5 + 0.5 * n[1]), 0.95) as Rgb,
-      0.95,
-      150,
-    );
-    append(far, place(g, xf([x, 0, z], i)));
-  }
-  for (let i = 0; i < 9; i++) {
-    const z = -13 - i * 2.6;
-    append(far, beam([-60, 0.03, z], [60, 0.03, z], 0.3, 0.06, mul(hex('#a9ac52'), 0.9 + 0.1 * (i % 2)) as Rgb, 0.95));
-  }
-
   // ---- occlusion bake: every near vertex looks at the near scene plus a proxy for the canopies
   const occlusion = occluder([near, cloth, leaves]);
   shade([near, cloth], occlusion);
@@ -1708,12 +1654,11 @@ async function main() {
     { name: 'stallcloth', mesh: cloth, mat: { name: 'krama', png: await kramaPng('#c0392f', '#f4e6d4', '#8f2a25') } },
     { name: 'leaves', mesh: leaves, mat: { name: 'leaves', doubleSided: true, rough: 0.7 } },
     { name: 'lantern', mesh: lantern, mat: { name: 'lantern', doubleSided: true } },
-    { name: 'far', mesh: far, mat: { name: 'far' } },
   ]);
   writeFileSync('public/models/foliage.json', JSON.stringify({ stride: 6, clusters }));
   console.log(
-    `courtyard: near ${Math.round(near.idx.length / 3)} leaves ${Math.round(leaves.idx.length / 3)} far ${Math.round(far.idx.length / 3)} tris, ${clusters.length / 6} leaf clusters, ${(statSync('public/models/courtyard.glb').size / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+    `courtyard: near ${Math.round(near.idx.length / 3)} leaves ${Math.round(leaves.idx.length / 3)} tris, ${clusters.length / 6} leaf clusters, ${(statSync('public/models/courtyard.glb').size / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
   );
   await front();
 }
-void main();
+if (process.argv[1]?.endsWith('world.ts')) void main();

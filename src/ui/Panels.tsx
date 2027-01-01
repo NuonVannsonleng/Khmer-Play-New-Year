@@ -9,8 +9,10 @@ import { BADGES, badgeKey, usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Dialog, Segments, Toggle } from './Dialog';
 import { Controls, Steps, variantKey } from './how';
+import { Lesson } from './Lesson';
 import { Icon } from './Icon';
 import { useT } from './hooks';
+import { asset } from '@/url';
 
 export function RulesBody({ mode, variant }: { mode: GameModeId; variant: VariantId }) {
   const t = useT(),
@@ -35,14 +37,18 @@ export function RulesBody({ mode, variant }: { mode: GameModeId; variant: Varian
         <h3 className="font-semibold">{t('rules.people')}</h3>
         <p className="mt-1">{k('people')}</p>
         <p className="mt-2 text-sm text-soft">{t('rules.varies')}</p>
-        <a
-          className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-struct underline underline-offset-4"
-          href={src}
-          target="_blank"
-          rel="noreferrer"
-        >
-          {t('rules.source', { name: k('src') })}
-        </a>
+        {src ? (
+          <a
+            className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-struct underline underline-offset-4"
+            href={src}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('rules.source', { name: k('src') })}
+          </a>
+        ) : (
+          <p className="mt-2 text-sm font-medium">{k('src')}</p>
+        )}
       </section>
       <section className="rounded-2xl border border-line p-4">
         <h3 className="font-semibold">{t('rules.arcade')}</h3>
@@ -76,7 +82,8 @@ export function Rules({ mode, variant }: { mode: GameModeId; variant: VariantId 
           </label>
         )}
         {inMatch && <p className="text-xl font-bold">{t(modeKey(mode, 'name'))}</p>}
-        {!inMatch && (
+        <Lesson key={`${mode}:${variant}`} mode={mode} variant={variant} />
+        {!inMatch && MODES[mode].variants.length > 1 && (
           <Segments<VariantId>
             name="rv"
             label={t('setup.variant')}
@@ -191,7 +198,7 @@ export function Settings() {
             p.set({ sound });
           }}
         />
-        {(['effects', 'ambience'] as const).map((b) => (
+        {(['effects', 'voice', 'ambience'] as const).map((b) => (
           <label key={b} className="flex min-h-12 items-center justify-between gap-4 font-medium">
             {t(`settings.${b}`)}
             <input
@@ -204,6 +211,7 @@ export function Settings() {
               onPointerUp={() => {
                 audio.unlock();
                 if (b === 'effects') audio.shell(0);
+                if (b === 'voice') void audio.say(asset('/voice/newyear-3.mp3'));
               }}
               className="h-12 w-44 accent-terracotta"
             />
@@ -292,6 +300,7 @@ export function Settings() {
           </p>
           {!p.persistent && <p className="mt-2 text-sm text-soft">{t('settings.noStore')}</p>}
           <p className="mt-3 text-sm text-soft">{t('settings.draft')}</p>
+          <p className="mt-2 text-sm text-soft">{t('lesson.credit')}</p>
         </section>
       </div>
     </Dialog>

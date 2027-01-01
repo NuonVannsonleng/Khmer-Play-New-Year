@@ -8,6 +8,8 @@ import { getDirector, session, useSession } from '@/store/session';
 import { control } from '@/village/control';
 import { Face } from './Dialog';
 import { Names } from './Games';
+import { HomeBar, MiniMap } from './Home';
+import { useHome } from '@/store/home';
 import { Icon, Knot } from './Icon';
 import { RoomButton } from './Room';
 import { useNet } from '@/net/online';
@@ -119,8 +121,9 @@ function Guide() {
   const t = useT(),
     touch = useSession((s) => s.input === 'touch'),
     near = useSession((s) => s.near),
+    busy = useHome((s) => !!s.act || s.upstairs),
     { walked, done } = usePrefs();
-  if (near || done.length > 1) return null;
+  if (near || busy || done.length > 1) return null;
   return (
     <div
       role="status"
@@ -187,6 +190,7 @@ export function Walk() {
   const t = useT(),
     { locale, sound, seats, done, set } = usePrefs(),
     near = useSession((s) => s.near),
+    lesson = useSession((s) => s.overlay?.kind === 'rules'),
     stage = useSession((s) => s.stage),
     touch = useSession((s) => s.input === 'touch'),
     pads = usePrefs((s) => s.pads === 'always'),
@@ -197,7 +201,7 @@ export function Walk() {
       control.jump = true;
     };
   return (
-    <main className="village-ui">
+    <main className={`village-ui ${lesson ? 'quiet' : ''}`}>
       <div className="village-top">
         <div className="hud-card flex min-w-0 items-center gap-2 py-1 pr-3 pl-1.5">
           <Knot size={38} />
@@ -233,6 +237,7 @@ export function Walk() {
         </nav>
       </div>
       <div className="village-side">
+        <MiniMap />
         <button className="tool tool-wide" onClick={() => session.overlay({ kind: 'games', mode: near ?? sel })}>
           <Icon n="grid" size={28} />
           <span className="text-left leading-tight">
@@ -251,6 +256,7 @@ export function Walk() {
         <div className={`village-bottom ${touch || pads ? 'touch' : ''}`}>
           <Guide />
           <Join />
+          <HomeBar />
           {(touch || pads) && (
             <button
               className="pad pad-main jump"

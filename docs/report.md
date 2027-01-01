@@ -2,6 +2,36 @@
 
 1 January 2027. Windows 11 laptop, RTX 4060, Chrome, production build. Phone sizes were **emulated**. No physical phone, other browser or human playtester has been involved yet.
 
+## Results, version 3
+
+| Check                                      | Result                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Typecheck, lint, production build          | Pass                                                                                                 |
+| Rule tests (`npm test`)                    | 299 of 299                                                                                           |
+| Interface checks (`npm run smoke`)         | All pass. One check pressed the wrong button after the map was added; it was corrected and run again |
+| Alone, laptop size, real key presses       | All 26 games and versions finished                                                                   |
+| Shared, phone size, in Khmer               | The seven new games and Chol Chhoung finished                                                        |
+| Online, two separate browsers, same result | The seven new games, Chol Chhoung, and Arcade Bos, Leak, Chab, Sdaech and Kouh                       |
+| The house                                  | Climb in, sit, lamp, add a stool, kept after saving: pass                                            |
+| Lessons                                    | Recordings play to the end; the offering table's story stops when you walk away                      |
+| Voice files                                | 67 files, even loudness (2 dB apart), no clipping, no long gaps. Measured, **not listened to**       |
+| First playable download                    | 5.65 MB (version 2: 4.96 MB; target: under 8). Voices load only when played                          |
+
+**Frame times.** On the laptop (1440×900, high) every game has a median of 7 to 14 ms; 95 of 100 frames take 21 ms or less. At 390×844 on the low setting with the processor slowed four times, games have a median of 7 to 14 ms and the village 14 ms. The slowest single frames come just after the village loads: 118 ms and 235 ms. In the games the slowest was 42 ms. A real phone may differ.
+
+**Found and fixed in version 3**
+
+- Online, the chair dance and the leaf game never ended if both friends stopped playing. Now they do, and a rule test watches for it.
+- After standing up with E, your friend stayed in the sitting pose.
+- The offering table's story kept talking after you walked away.
+
+**New known issues**
+
+1. Four games have no recorded explanation: Kham Pekuok, Boum Teuk, Pongrat and Lout Bav. Their lesson opens with a spoken New Year line, then written steps.
+2. The narration is Khmer only. The English captions are our own translation and need a check.
+3. Nobody who speaks Khmer has listened to the finished lessons yet.
+4. The narrators describe Sdaech Chong and Dandeum Sloek a little differently from our versions. See [rules-audit.md](rules-audit.md).
+
 ## Results, version 2
 
 | Check                                    | Result                                           |
@@ -69,7 +99,7 @@ The worst frames are in the village, just after it loads: 111 ms on the laptop a
 5. **Art gaps.** Cloth is skinned or simulated per strand, not full cloth, so wide trousers can crease sharply in deep squats. Distant trees are simple shapes. Bystanders use a lower-detail version of their model, and everyone does on the low setting. The thrower's hand poses are our own reading, since no source describes them closely.
 6. **Recordings** are made from page captures at roughly 30 frames a second, with the game's own sound.
 7. The shell race has one source we could not open. See [research.md](research.md).
-8. **No voices.** The caller and friends use wordless sounds until a fluent speaker approves the words and records them.
+8. **Calls during play** are still wordless sounds with captions. Only the lessons and the offering table use recorded voices.
 9. **Lort Antaek** has the thinnest evidence of the eight. Who jumps next is one reading.
 
 ## Evidence

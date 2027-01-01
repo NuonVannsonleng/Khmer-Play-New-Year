@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSim } from '@/games/registry';
+import { createSim, isLive } from '@/games/registry';
 import type { GameModeId, VariantId } from '@/games/core/types';
 import { crossAt } from '@/games/lort-antaek/classic';
 import { heightAt, RULES as LORT } from '@/games/lort-antaek/rules';
@@ -16,6 +16,13 @@ const ALL: [GameModeId, VariantId][] = [
   ['kouh-traloak', 'classic'],
   ['kouh-traloak', 'race'],
   ['lort-antaek', 'classic'],
+  ['kham-pekuok', 'classic'],
+  ['ram-kaoey', 'classic'],
+  ['boum-teuk', 'classic'],
+  ['pongrat', 'classic'],
+  ['lout-bav', 'classic'],
+  ['dandeum-sloek', 'classic'],
+  ['veay-kaom', 'classic'],
 ];
 describe.each(ALL)('%s (%s) with a person', (mode, variant) => {
   it('can be finished alone and shared, and the person can score', async () => {
@@ -53,6 +60,15 @@ describe.each(ALL)('%s (%s) with a person', (mode, variant) => {
     s.dispose();
   }, 20000);
 });
+it.each(ALL.filter(([m, v]) => isLive(m, v)))(
+  '%s (%s) ends by itself when two friends online both stop playing',
+  async (mode, variant) => {
+    const s = await createSim({ ...cfg(mode, ['human', 'human'], { seed: 7, variant }), online: true, live: true });
+    for (let i = 0; i < 60 * 240 && !s.done; i++) s.fixedStep();
+    expect(s.done).toBe(true);
+    s.dispose();
+  },
+);
 describe('classic rules', () => {
   it('Leak Kanseng: the hidden cloth is announced to nobody', async () => {
     for (const seed of [3, 50, 87]) {

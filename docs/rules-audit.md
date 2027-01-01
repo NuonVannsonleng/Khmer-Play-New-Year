@@ -81,6 +81,25 @@ Two different activities share this name, so they are two separate versions.
 - **Ours.** One person on a side at a time; arms tire and drop after about a second; 14 seconds to choose a gap. Accounts say teams of five or more and do not say how many jump at once.
 - **Changed.** The repeating course with hearts is now Arcade only. This is the game with the least evidence.
 
+## The seven games added in version 3
+
+| Game          | Source                   | Followed                                                                             | Ours                                           |
+| ------------- | ------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| Kham Pekuok   | IntoCambodia             | Hung at mouth height, no hands, a friend keeps time                                  | 35 seconds, 14 bites, two for the middle       |
+| Ram Kaoey     | Spoken account (D)       | One chair too few, dance while music plays, one chair removed each round             | Five dancers, stools, length of the music      |
+| Boum Teuk     | IntoCambodia; named in D | Mouthfuls of water carried to a bottle                                               | 60 seconds, the cough, spilling                |
+| Pongrat       | IntoCambodia             | Couples in a ring, tapped couple runs the other way, partners change where they meet | First to three                                 |
+| Lout Bav      | IntoCambodia             | Both legs in a sack, a fall is out                                                   | Three races, points for second and third       |
+| Dandeum Sloek | IntoCambodia; D          | Numbered lines, leaves in the middle, touched on the way home loses it               | Teams of four, 13 seconds, first to three      |
+| Veay Kaom     | IntoCambodia; D          | Blindfold, three turns, three swings, shouted directions                             | 40 seconds, more points for breaking it sooner |
+
+**D** is the Khmer ASR Cultural Dataset (see [credits.md](credits.md)): Cambodians reading short texts about their culture. We read the written sentences; we did not choose by ear. Where it **differs** from our games:
+
+- **Sdaech Chong.** D describes a memory game: the King gives names, and whoever forgets one or breaks the order loses. Ours is the whispering game of IntoCambodia. The lesson only uses the sentences true of both.
+- **Dandeum Sloek.** D has whole teams racing for a pile, and the most branches wins. Ours calls one number at a time.
+- **Lort Antaek.** D adds that one clean jump lets the whole team in, and that two jumping at once lose. That answers part of question 3 below.
+- **Chol Chhoung.** In D, a man who is hit joins the other side until a later throw frees him. Ours counts points.
+
 ## Questions for someone who grew up with these games
 
 1. After a dodge in Chol Chhoung, who throws next?

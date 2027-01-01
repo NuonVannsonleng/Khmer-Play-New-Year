@@ -144,6 +144,85 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
         o.tap.push('act');
       }
     }
+  } else if (mode === 'kham-pekuok') {
+    // wait for the fruit, answer a little early or late
+    const f = s.fruit[h.turn],
+      x = Math.sin(f.th) * 1.15;
+    if (!f.chew && !f.bump && s.phase === 'eat' && every('look', 0.03)) {
+      const soon = x + f.w * 1.15 * 0.05;
+      if (x * soon <= 0.002 && Math.abs(f.w) > 0.2 && rnd() < 0.55) {
+        m.late = t + rnd() * 0.05;
+      }
+    }
+    if (m.late && t >= m.late) {
+      m.late = 0;
+      o.tap.push('act');
+    }
+  } else if (mode === 'ram-kaoey') {
+    if (seen('stop', s.phase === 'grab', 0.3) && every('sit', 0.5)) o.tap.push('act');
+  } else if (mode === 'boum-teuk') {
+    const c = s.c[h.turn];
+    if (c.st === 'sip') o.hold.act = c.cough <= 0 && c.mouth < 0.88 + (m.jit ?? 0);
+    else if (c.st === 'pour') o.hold.act = true;
+    else if (every('foot', 0.21 + rnd() * 0.05)) {
+      m.jit = (rnd() - 0.5) * 0.12;
+      o.tap.push(rnd() < 0.03 ? 'left' : c.legs.foot);
+    }
+  } else if (mode === 'pongrat') {
+    const q = s.side[h.turn];
+    if (h.scheme === 'tap') {
+      const a = s.a % (Math.PI * 2);
+      if (s.a > 7 && (a > 6.1 || a < 0.25) && every('tap', 0.6)) o.tap.push('act');
+    } else if (h.scheme === 'swap') {
+      if (seen('swap', true, 0.28) && every('swapped', 1)) o.tap.push('act');
+    } else if (s.phase === 'run') {
+      seen('swap', false);
+      if (every('foot', 0.21 + rnd() * 0.05)) o.tap.push(q.legs.foot);
+    }
+  } else if (mode === 'lout-bav') {
+    const r = s.r[h.turn];
+    if (r.lean > 0.22) o.hold.left = true;
+    else if (r.lean < -0.22) o.hold.right = true;
+    if (r.air < 0 && r.ground > 0.1 + (m.jit ?? 0) && Math.abs(r.lean) < 0.6 && every('hop', 0.3)) {
+      m.jit = rnd() * 0.16;
+      o.tap.push('act');
+    }
+  } else if (mode === 'dandeum-sloek') {
+    const me = s.r[h.turn],
+      he = s.r[1 - h.turn],
+      side = h.turn ? 1 : -1;
+    let dx: number, dz: number;
+    if (s.holder === h.turn) {
+      dx = side * 6 - me.x;
+      dz = (me.z - he.z) * 1.5;
+    } else if (s.holder >= 0) {
+      dx = he.x + he.vx * 0.2 - me.x;
+      dz = he.z + he.vz * 0.2 - me.z;
+      if (Math.hypot(he.x - me.x, he.z - me.z) < 0.9 && every('reach', 0.75)) o.tap.push('act');
+    } else {
+      const mine = Math.hypot(me.x, me.z),
+        his = Math.hypot(he.x, he.z),
+        go = his - mine > 0.35 || s.pt > 5;
+      dx = (go ? 0 : side * 1.0) - me.x;
+      dz = -me.z;
+      if (go && mine < 0.6 && every('grab', 0.3)) o.tap.push('act');
+    }
+    if (Math.abs(dx) > 0.12) o.hold[dx > 0 ? 'right' : 'left'] = true;
+    if (Math.abs(dz) > 0.12) o.hold[dz > 0 ? 'down' : 'up'] = true;
+  } else if (mode === 'veay-kaom') {
+    // blindfolded: nothing to go on but the shouting
+    if (m.calls !== s.calls || m.pl !== s.player) {
+      m.calls = s.calls;
+      m.pl = s.player;
+      m.until = t + 0.3 + (s.call < 2 ? 0.18 + rnd() * 0.3 : 0.6);
+      if (s.call === 4 && s.phase === 'walk') o.tap.push('act');
+    }
+    if (t < m.until && t > m.until - 0.75) {
+      if (s.call === 0) o.hold.left = true;
+      if (s.call === 1) o.hold.right = true;
+      if (s.call === 2) o.hold.up = true;
+      if (s.call === 3) o.hold.down = true;
+    }
   }
   return o;
 }

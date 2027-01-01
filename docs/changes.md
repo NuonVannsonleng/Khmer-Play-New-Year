@@ -1,4 +1,17 @@
-# What changed in version 2
+# What changed
+
+## Version 3: fifteen games, an open village, a house and real voices
+
+1 January 2027.
+
+- **Seven new games**, from the owner's poster: Kham Pekuok (bite the jicama), Ram Kaoey (chair dance), Boum Teuk (bottle filling), Pongrat Kon Kramom, Lout Bav (sack race), Dandeum Sloek Chheu (snatch the leaves) and Veay Kaom (pot breaking). Each has its own rules, staging, bot, sounds and online play.
+- **One open map, a different place for every game**, with a river, bridges, fields, a school, a pagoda, a market and a farm. A small map shows where you are and takes you anywhere.
+- **A house you can use.** Climb in, sit, lie in the hammock, switch the lamp and fan, and arrange ten kinds of furniture. Your house is remembered on your device.
+- **“Happy Khmer New Year”** over the gate, in Khmer and English, and a **table for the New Year Devada** where you can light incense.
+- **Narrated lessons.** Real Khmer speakers explain eleven games and the Devada table, with captions in both languages. Four games have no recording of their rules yet, and the lesson says so.
+- **Graphics.** Grass that moves in the wind, birds, butterflies, fireflies at night, a visible sun, softer distance and lighter trees.
+
+# Version 2
 
 1 January 2027. Asked for by the owner: easier buttons, a village you can walk in, clearer games, and the upgrade described in `brief-upgrade/`.
 

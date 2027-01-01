@@ -62,9 +62,9 @@ export abstract class BaseSim<S> implements Sim<S> {
     return { ...h, watching: h.turn, enabled: false, scheme: 'none', caption: null, choices: null, meters: [], time: null };
   }
   /** One person's controls and instruction in a live match. */
-  protected seat(i: number, scheme: Scheme, caption: CopyKey | null, more: Partial<Hud> = {}) {
+  protected seat(i: number, scheme: Scheme, caption: CopyKey | null, more: Partial<Hud> = {}, p?: Params) {
     const on = scheme !== 'none';
-    this.seats[i] = { ...this.seats[i], scheme, enabled: on, caption: caption ? { k: caption } : null, ...more };
+    this.seats[i] = { ...this.seats[i], scheme, enabled: on, caption: caption ? { k: caption, p } : null, ...more };
   }
   protected tell(i: number, k: CopyKey, tone: Tone, p?: Params) {
     this.seats[i] = { ...this.seats[i], toast: { k, p, tone, id: ++this.tid } };

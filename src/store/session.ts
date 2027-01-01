@@ -29,6 +29,7 @@ export type Overlay =
   | { kind: 'setup'; mode: GameModeId; local: boolean; online?: boolean }
   | { kind: 'games'; mode: GameModeId }
   | { kind: 'friend' }
+  | { kind: 'map' }
   | { kind: 'room'; code?: string }
   | { kind: 'confirm'; what: 'exit' | 'restart' };
 /** What an online match needs from the room. */

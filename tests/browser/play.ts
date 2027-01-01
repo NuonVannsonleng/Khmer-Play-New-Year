@@ -20,8 +20,9 @@ const kind = argv[0],
     'kouh-traloak',
     'lort-antaek',
   ],
+  FEST = ['kham-pekuok', 'ram-kaoey', 'boum-teuk', 'pongrat', 'lout-bav', 'dandeum-sloek', 'veay-kaom'],
   ALL = [
-    ...GAMES.map((g) => `${g}:classic`),
+    ...[...GAMES, ...FEST].map((g) => `${g}:classic`),
     'kouh-traloak:race',
     'kouh-traloak:claps',
     'sdaech-chong:challenges',
@@ -46,7 +47,7 @@ async function one(id: string) {
     { page, errors } = await open(
       b,
       size,
-      { practiced: GAMES, locale: opt('locale', 'en'), theme: opt('theme', 'day') },
+      { practiced: GAMES as string[], locale: opt('locale', 'en'), theme: opt('theme', 'day') },
       { touch: size[0] < 800 },
     );
   try {

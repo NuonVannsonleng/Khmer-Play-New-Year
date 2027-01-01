@@ -13,6 +13,7 @@ import { disposeTree, EVERYONE, type CastId, type GameView, type Shot, type View
 import { Village } from './village';
 import { type Quality, World } from './world';
 import { asset } from '@/url';
+import { GROUPS, placeOf } from '@/village/map';
 
 const VIEWS: Record<GameModeId, () => Promise<{ createView: unknown }>> = {
   'chol-chhoung': () => import('@/games/chol-chhoung/scene'),
@@ -23,6 +24,13 @@ const VIEWS: Record<GameModeId, () => Promise<{ createView: unknown }>> = {
   'sdaech-chong': () => import('@/games/sdaech-chong/scene'),
   'kouh-traloak': () => import('@/games/kouh-traloak/scene'),
   'lort-antaek': () => import('@/games/lort-antaek/scene'),
+  'kham-pekuok': () => import('@/games/kham-pekuok/scene'),
+  'ram-kaoey': () => import('@/games/ram-kaoey/scene'),
+  'boum-teuk': () => import('@/games/boum-teuk/scene'),
+  pongrat: () => import('@/games/pongrat/scene'),
+  'lout-bav': () => import('@/games/lout-bav/scene'),
+  'dandeum-sloek': () => import('@/games/dandeum-sloek/scene'),
+  'veay-kaom': () => import('@/games/veay-kaom/scene'),
 };
 interface Layer {
   sim: Sim;
@@ -109,7 +117,14 @@ export class Director {
   }
   /** Walking is what happens whenever no game and no demonstration is on. */
   private staging() {
-    const on = !this.top && !!this.village.player;
+    // a match is played in the middle of the scene, so the whole map moves until its own place is there
+    const l = this.top,
+      p = l ? placeOf(l.cfg.mode) : { x: 0, z: 0 };
+    if (this.world.land.position.x !== -p.x || this.world.land.position.z !== -p.z) {
+      this.world.stand(p.x, p.z);
+      this.cut();
+    }
+    const on = !l && !!this.village.player;
     if (this.village.root.visible === on) return;
     this.village.show(on);
     this.cut();
@@ -173,14 +188,11 @@ export class Director {
       const crowd: Actor[] = [];
       if (alive() && this.quality !== 'low') {
         const free = EVERYONE.filter((e) => !used.has(e)).slice(0, 3);
+        const seats = benches(cfg.mode);
         await Promise.all(
-          free.map(async (id, i) => {
+          free.slice(0, seats.length).map(async (id, i) => {
             const a = await make(id, false);
-            const [x, z] = [
-              [2.35, -7.62],
-              [3.3, -7.6],
-              [-4.3, -8.12],
-            ][i];
+            const [x, z] = seats[i];
             a.teleport(x, z, [0.1, -0.15, 0.25][i], 0.02).play('king', { fade: 0 });
             a.mood = 'grin';
             a.lookAt = new THREE.Vector3(0, 1, 0);
@@ -332,7 +344,7 @@ export class Director {
     if (!this.ready) return;
     const reduced = this.hooks.reduced();
     this.world.reduced = reduced;
-    this.world.update(dt);
+    this.world.update(dt, this.camera);
     if (l) {
       const isMatch = l === this.match,
         run = isMatch ? this.hooks.running() : !reduced || this.freeze < 0.9;
@@ -369,7 +381,7 @@ export class Director {
     } else if (this.village.root.visible) {
       this.village.update(dt, this.size.w < this.size.h);
       const v = this.village.cam;
-      Object.assign(this.cam, { yaw: v.yaw, pitch: v.pitch, dist: v.dist, fov: 44, set: false });
+      Object.assign(this.cam, { yaw: v.yaw, pitch: v.tilt, dist: v.dist, fov: 46, set: false });
       this.cam.at.copy(v.at);
       this.shoot();
     }
@@ -449,7 +461,7 @@ export class Director {
     cam.fov = (Math.atan(h / 2 / f) * 360) / Math.PI;
     cam.aspect = w / h;
     cam.near = 0.15;
-    cam.far = 130;
+    cam.far = 240;
     cam.setViewOffset(w, h, -(i.l + aw / 2 - w / 2), -(i.t + ah / 2 - h / 2), w, h);
     cam.updateProjectionMatrix();
   }
@@ -475,6 +487,20 @@ export class Director {
     this.world.dispose();
     this.listeners.clear();
   }
+}
+/** Places on the benches behind a game, for friends who came to watch. */
+function benches(m: GameModeId): [number, number][] {
+  const p = placeOf(m);
+  if (p.id === 'green')
+    return [
+      [2.35, -7.62],
+      [3.3, -7.6],
+      [-4.3, -8.12],
+    ];
+  return GROUPS.find((g) => g.id === p.id)!
+    .things.filter((q) => q.kind === 'bench' && q.z - p.z < -6)
+    .flatMap((q) => [-0.48, 0.45].map((k): [number, number] => [q.x - p.x + k, q.z - p.z + 0.07]))
+    .slice(0, 3);
 }
 /** Open the page on a clean catch, which is the moment the whole game is about. */
 async function firstCatchSeed(t: number) {

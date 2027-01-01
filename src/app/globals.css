@@ -507,6 +507,157 @@ dialog[open] {
     gap: 10px;
     padding: 4px 16px 4px 12px;
   }
+  .blind {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: grid;
+    place-items: center;
+    background:
+      repeating-linear-gradient(0deg, rgb(120 24 28 / 0.55) 0 26px, rgb(236 222 205 / 0.16) 26px 52px),
+      repeating-linear-gradient(90deg, rgb(120 24 28 / 0.55) 0 26px, rgb(236 222 205 / 0.16) 26px 52px), rgb(34 12 14 / 0.84);
+  }
+  .blind-call {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    min-width: 260px;
+    padding: 18px 30px 20px;
+    border-radius: 28px;
+    background: var(--hud);
+    color: var(--fg);
+    font-size: 32px;
+    line-height: 1.4;
+    animation: pop 180ms ease-out;
+  }
+  .blind-hit {
+    background: #c83e37;
+    color: #fff;
+  }
+  @media (max-height: 480px) {
+    .blind-call {
+      padding: 6px 20px;
+      font-size: 24px;
+    }
+    .blind-call svg {
+      width: 72px;
+      height: 72px;
+    }
+  }
+  .mini {
+    position: relative;
+    width: 104px;
+    height: 74px;
+    flex: none;
+    overflow: hidden;
+    border-radius: 16px;
+    border: 3px solid var(--hud);
+    box-shadow: 0 0 0 1px var(--line);
+    touch-action: manipulation;
+  }
+  .map {
+    position: relative;
+    aspect-ratio: 152 / 108;
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .map-pin {
+    position: absolute;
+    translate: -50% -50%;
+    width: clamp(54px, 15%, 116px);
+    border-radius: 14px;
+    border: 3px solid #fff;
+    background: #fff;
+    color: #1a1817;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  .map-pin img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    background: #b9d3e4;
+  }
+  .map-pin-on {
+    border-color: #c83e37;
+    background: #c83e37;
+    color: #fff;
+    z-index: 2;
+  }
+  .map-name {
+    display: block;
+    padding: 1px 4px 2px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+  .map-done {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 99px;
+    background: #2c6b46;
+    color: #fff;
+  }
+  .home-btns {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    max-width: 100%;
+  }
+  .wish {
+    display: grid;
+    gap: 2px;
+    max-width: min(560px, 100%);
+    padding: 14px 22px;
+    border-radius: 20px;
+    border: 3px solid #f1c75b;
+    background: #9f2326;
+    color: #fff;
+    text-align: center;
+    font-size: 17px;
+  }
+  .wish strong {
+    font-size: 23px;
+    line-height: 1.5;
+    color: #ffe9a8;
+  }
+  .shelf {
+    width: min(760px, 100%);
+    padding: 10px;
+    pointer-events: auto;
+  }
+  .shelf-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .shelf-item {
+    flex: 0 0 84px;
+    display: grid;
+    justify-items: center;
+    padding: 4px 4px 6px;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--page);
+    font-size: 15px;
+    font-weight: 600;
+    touch-action: manipulation;
+  }
+  .shelf-item img {
+    width: 64px;
+    height: 64px;
+  }
+  .shelf-item:disabled {
+    opacity: 0.5;
+  }
   .jump {
     position: absolute;
     right: max(16px, env(safe-area-inset-right));
@@ -686,6 +837,62 @@ dialog[open] {
     outline: 3px solid var(--struct);
     outline-offset: 2px;
   }
+  /* the demonstration gets the whole view while someone explains it */
+  .village-ui.quiet {
+    visibility: hidden;
+  }
+  .lesson {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    border-radius: 20px;
+    background: #1f3a5f;
+    color: #fff;
+    padding: 14px;
+  }
+  .lesson-text {
+    min-height: 132px;
+  }
+  .lesson-who {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #ffd98a;
+  }
+  .lesson-line {
+    margin-top: 6px;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.45;
+    animation: rise 220ms ease-out;
+  }
+  .lesson-btn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: rgb(255 255 255 / 0.16);
+    color: #fff;
+  }
+  .lesson-btn:disabled {
+    opacity: 0.35;
+  }
+  .bit {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.24);
+  }
+  .bit-done {
+    background: #ffd98a;
+  }
+  .bit-on {
+    background: #fff;
+  }
   .step-n {
     display: grid;
     place-items: center;
@@ -745,7 +952,21 @@ dialog[open] {
   .village-bottom.touch .guide {
     margin-bottom: 128px;
   }
-  .village-bottom.touch:has(.join) .jump {
+  .village-bottom.touch:has(.join) .jump,
+  .village-bottom.touch:has(.shelf) .jump {
+    display: none;
+  }
+  .village-bottom.touch .home-btns {
+    padding-right: 116px;
+  }
+  .village-bottom.touch:has(.shelf) .home-btns {
+    padding-right: 0;
+  }
+  .mini {
+    width: 78px;
+    height: 56px;
+  }
+  .map-name {
     display: none;
   }
 }

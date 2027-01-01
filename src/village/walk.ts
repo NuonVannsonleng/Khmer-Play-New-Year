@@ -1,11 +1,29 @@
+import { EDGE } from './edge';
+
 /** Walking around the village: pure movement and collision, so it can be tested without a screen. */
-export type Solid =
-  | { x: number; z: number; r: number; tall?: boolean }
-  | { x: number; z: number; hx: number; hz: number; yaw: number; tall?: boolean };
+interface Extent {
+  x: number;
+  z: number;
+  /** the heights it fills. Without them it blocks at every height. */ y0?: number;
+  y1?: number;
+  /** the camera must not go through it */ tall?: boolean;
+  /** only the camera notices it */ lens?: boolean;
+}
+export type Solid = (Extent & { r: number }) | (Extent & { hx: number; hz: number; yaw: number });
+/** Something to stand on. Its height goes from a at the north edge to b at the south edge, so steps are a slope. */
+export interface Floor {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  yaw: number;
+  a: number;
+  b: number;
+}
 /** A person's footprint and movement feel, in metres and seconds. */
 export const WALK = {
   radius: 0.28,
-  run: 4.3,
+  run: 5,
   accel: 24,
   air: 9,
   gravity: 15,
@@ -13,10 +31,21 @@ export const WALK = {
   buffer: 0.12,
   coyote: 0.1,
   step: 1 / 60,
+  /** how high a step you simply walk up */ climb: 0.42,
+  /** how tall a person is, for walking under things */ tall: 1.5,
 } as const;
-export const YARD = { x0: -13.5, x1: 12.6, z0: -9.4, z1: 13.9 };
 
-/** What blocks a person. Measured from the baked models with tools/footprint.ts. */
+/** What blocks a person on the village green. Measured from the baked models with tools/footprint.ts. */
+const rail = (x0: number, z0: number, x1: number, z1: number): Solid[] => [
+  {
+    x: (x0 + x1) / 2,
+    z: (z0 + z1) / 2,
+    hx: Math.abs(x1 - x0) / 2 + 0.07,
+    hz: Math.abs(z1 - z0) / 2 + 0.07,
+    yaw: 0,
+    y1: 1.05,
+  },
+];
 export const SOLIDS: Solid[] = [
   // the first house, its steps and the offering table
   { x: -8.57, z: -7.23, hx: 3.75, hz: 1.95, yaw: 0.42, tall: true },
@@ -58,19 +87,42 @@ export const SOLIDS: Solid[] = [
   { x: -12.4, z: 4.6, r: 0.46 },
   { x: -12.5, z: 5.5, r: 0.36 },
   { x: -9.2, z: 12.6, hx: 1.35, hz: 0.28, yaw: 0.35 },
-  { x: -11.9, z: 9.2, hx: 1.35, hz: 0.28, yaw: 1.45 },
   { x: 4.0, z: 13.5, hx: 1.35, hz: 0.28, yaw: 0 },
   { x: -10.8, z: 11.6, r: 0.55, tall: true },
-  { x: 12.2, z: 5.2, r: 0.42 },
   { x: -12.3, z: 13.4, r: 0.45 },
-  { x: -12.6, z: 7.3, r: 0.45 },
   { x: -12.7, z: 2.6, r: 0.5 },
-  { x: 12.5, z: 4.0, r: 0.4 },
-  { x: 12.6, z: 7.0, r: 0.36 },
   { x: -2.6, z: 14.0, r: 0.42 },
   { x: 2.6, z: 14.0, r: 0.42 },
   { x: -6.6, z: 14.1, r: 0.45 },
+  // the bamboo fence round it, open on all four sides
+  ...rail(-13.2, 14.6, -1.75, 14.6),
+  ...rail(1.75, 14.6, 13.2, 14.6),
+  ...rail(-13.2, 1.9, -13.2, 6.1),
+  ...rail(-13.2, 9.3, -13.2, 14.6),
+  ...rail(13.2, 6.5, 13.2, 14.6),
+  ...rail(-14.1, -10, -14.1, -1),
+  ...rail(13, -10, 13, 0.3),
+  ...rail(-14.1, -10, -1.9, -10),
+  ...rail(0.9, -10, 13, -10),
 ];
+/** Whether something at these feet, this tall, meets the solid's heights. */
+export const level = (s: Solid, y: number, tall: number = WALK.tall) => y < (s.y1 ?? 1e9) - 0.05 && y + tall > (s.y0 ?? -1e9);
+/** The height to stand on here, for feet at y: the highest floor that is not above a step up. */
+export function groundAt(floors: Floor[], x: number, z: number, y: number) {
+  let best = 0;
+  for (const f of floors) {
+    const dx = x - f.x,
+      dz = z - f.z,
+      c = Math.cos(f.yaw),
+      n = Math.sin(f.yaw),
+      lx = dx * c - dz * n,
+      lz = dx * n + dz * c;
+    if (Math.abs(lx) > f.hx || Math.abs(lz) > f.hz) continue;
+    const h = f.a + ((f.b - f.a) * (lz + f.hz)) / (2 * f.hz);
+    if (h > best && h <= y + WALK.climb) best = h;
+  }
+  return best;
+}
 /** Push a circle of radius `rad` out of one solid. Returns the corrected point, or null when they do not touch. */
 export function pushOut(s: Solid, x: number, z: number, rad: number): [number, number] | null {
   const dx = x - s.x,
@@ -130,12 +182,17 @@ export class Walker {
   private air = 0;
   private stuck = 0;
   private side = 0;
-  constructor(private solids: Solid[] = SOLIDS) {}
-  place(x: number, z: number, yaw: number) {
-    Object.assign(this, { x, z, y: 0, px: x, pz: z, py: 0, vx: 0, vz: 0, vy: 0, yaw, grounded: true, goal: null, acc: 0 });
+  constructor(
+    private solids: Solid[] = SOLIDS,
+    private floors: Floor[] = [],
+    private edge: { x0: number; x1: number; z0: number; z1: number } = EDGE,
+  ) {}
+  place(x: number, z: number, yaw: number, y = 0) {
+    Object.assign(this, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, yaw, grounded: true, goal: null, acc: 0 });
   }
-  setSolids(s: Solid[]) {
+  setSolids(s: Solid[], floors = this.floors) {
     this.solids = s;
+    this.floors = floors;
   }
   jump() {
     this.buffer = WALK.buffer;
@@ -189,15 +246,25 @@ export class Walker {
     if (!this.grounded) {
       this.vy -= WALK.gravity * h;
       this.y += this.vy * h;
-      if (this.y <= 0) {
+      const g = this.vy <= 0 ? groundAt(this.floors, this.x, this.z, this.py) : -1;
+      if (this.y <= g) {
         this.landed = -this.vy;
-        this.y = this.vy = 0;
+        this.y = g;
+        this.vy = 0;
         this.grounded = true;
       }
     }
     this.x += this.vx * h;
     this.z += this.vz * h;
     this.collide();
+    if (this.grounded) {
+      // follow steps up and down, and fall off an edge
+      const g = groundAt(this.floors, this.x, this.z, this.y);
+      if (g < this.y - WALK.climb) {
+        this.grounded = false;
+        this.vy = 0;
+      } else this.y = g;
+    }
     const moved = Math.hypot(this.x - this.px, this.z - this.pz);
     if (this.goal) {
       // blocked on the way to a tapped place: go round it on one side, then give up
@@ -251,13 +318,24 @@ export class Walker {
     this.side = -this.side || 1;
     return [ux, uz];
   }
+  /** what could matter in the next moments, so a large map costs no more than a small one */ private close: Solid[] = [];
+  private near() {
+    return this.solids.filter((s) => {
+      if (s.lens || !level(s, this.y)) return false;
+      const r = 'r' in s ? s.r : Math.hypot(s.hx, s.hz);
+      return Math.abs(s.x - this.x) < r + 2.2 && Math.abs(s.z - this.z) < r + 2.2;
+    });
+  }
   private hits(x: number, z: number, r: number) {
-    return x < YARD.x0 || x > YARD.x1 || z < YARD.z0 || z > YARD.z1 || this.solids.some((s) => pushOut(s, x, z, r));
+    return (
+      x < this.edge.x0 || x > this.edge.x1 || z < this.edge.z0 || z > this.edge.z1 || this.close.some((s) => pushOut(s, x, z, r))
+    );
   }
   private collide() {
+    this.close = this.near();
     for (let i = 0; i < 10; i++) {
       let any = false;
-      for (const s of this.solids) {
+      for (const s of this.close) {
         const p = pushOut(s, this.x, this.z, WALK.radius);
         if (!p) continue;
         any = true;
@@ -273,23 +351,30 @@ export class Walker {
       }
       if (!any) break;
     }
-    this.x = Math.max(YARD.x0, Math.min(YARD.x1, this.x));
-    this.z = Math.max(YARD.z0, Math.min(YARD.z1, this.z));
+    this.x = Math.max(this.edge.x0, Math.min(this.edge.x1, this.x));
+    this.z = Math.max(this.edge.z0, Math.min(this.edge.z1, this.z));
     // wedged into a corner too tight to stand in: stay where the last step ended
-    if (this.solids.some((s) => pushOut(s, this.x, this.z, WALK.radius - 0.02))) {
+    if (this.close.some((s) => pushOut(s, this.x, this.z, WALK.radius - 0.02))) {
       this.x = this.px;
       this.z = this.pz;
       this.vx = this.vz = 0;
     }
   }
 }
-/** How far the camera can sit behind a person before something tall gets in between. */
-const GATE = { z: 14.1, half: 3 };
-export function clearDistance(x: number, z: number, dirX: number, dirZ: number, want: number, solids: Solid[] = SOLIDS) {
-  for (let t = 0.4; t < want; t += 0.2) {
-    // stay on this side of the festival gate: its ribbons would hang right in front of the lens
-    if (z + dirZ * t > GATE.z && Math.abs(x + dirX * t) < GATE.half) return Math.max(1.3, t - 0.2);
-    for (const s of solids) if (s.tall && pushOut(s, x + dirX * t, z + dirZ * t, 0.3)) return Math.max(1.3, t - 0.2);
-  }
+/** How far the camera can sit behind a person before something tall gets in between. `rise` is how fast it climbs on the way. */
+export function clearDistance(
+  x: number,
+  z: number,
+  dirX: number,
+  dirZ: number,
+  want: number,
+  solids: Solid[] = SOLIDS,
+  from = 1.3,
+  rise = 0,
+) {
+  const tall = solids.filter((s) => s.tall && Math.hypot(s.x - x, s.z - z) < want + 9);
+  for (let t = 0.4; t < want; t += 0.2)
+    for (const s of tall)
+      if (level(s, from + rise * t - 0.15, 0.3) && pushOut(s, x + dirX * t, z + dirZ * t, 0.3)) return Math.max(1.3, t - 0.2);
   return want;
 }

@@ -1,10 +1,10 @@
 {
   "version": 2,
   "author": "Made for Khmer Play: New Year, in code",
-  "rights": "Original. No samples, recordings, voices or borrowed melodies",
+  "rights": "Effects are original, with no samples or borrowed melodies. Voices: see credits.md, CC BY-SA 4.0",
   "source": "src/audio/engine.ts",
   "approval": "Not yet heard by a Khmer musician or fluent speaker. None of these is offered as the sound of a named Khmer instrument",
-  "voice": "The voice channel is empty. Calls are captions until a fluent speaker approves and records them",
+  "voice": "67 recorded lines by real Khmer speakers, listed in src/tutorial/voices.ts. Calls during play are still captions",
   "buses": ["interface", "effects", "crowd", "ambience", "voice"],
   "cues": [
     {

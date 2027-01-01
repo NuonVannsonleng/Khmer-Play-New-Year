@@ -9,6 +9,13 @@ export const MODE_IDS = [
   'sdaech-chong',
   'kouh-traloak',
   'lort-antaek',
+  'kham-pekuok',
+  'ram-kaoey',
+  'boum-teuk',
+  'pongrat',
+  'lout-bav',
+  'dandeum-sloek',
+  'veay-kaom',
 ] as const;
 export type GameModeId = (typeof MODE_IDS)[number];
 /** classic is the documented form. The others are digital versions, kept apart and labelled. */
@@ -91,7 +98,16 @@ export type Scheme =
   | 'echo'
   | 'perform'
   | 'vote'
-  | 'decree';
+  | 'decree'
+  | 'bite'
+  | 'dance'
+  | 'sip'
+  | 'pour'
+  | 'tap'
+  | 'swap'
+  | 'hop'
+  | 'snatch'
+  | 'blind';
 export interface Meter {
   k: CopyKey;
   v: number;

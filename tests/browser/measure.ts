@@ -74,6 +74,13 @@ for (const [label, size, throttle, touch] of [
     'sdaech-chong',
     'kouh-traloak',
     'lort-antaek',
+    'kham-pekuok',
+    'ram-kaoey',
+    'boum-teuk',
+    'pongrat',
+    'lout-bav',
+    'dandeum-sloek',
+    'veay-kaom',
   ]) {
     if (mode === 'village') await page.keyboard.down('KeyW');
     else {
@@ -101,7 +108,7 @@ for (const [label, size, throttle, touch] of [
         new Promise<number[]>((done) => {
           const a: number[] = [];
           let last = performance.now();
-          const end = last + 2200;
+          const end = last + 1800;
           const t = (n: number) => {
             a.push(n - last);
             last = n;

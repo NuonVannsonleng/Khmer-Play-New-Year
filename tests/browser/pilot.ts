@@ -45,7 +45,7 @@ export async function startPilot(page: Page) {
         return;
       }
       const s = sim.snapshot(),
-        h = sim.hud,
+        h = sim.look(),
         now = performance.now(),
         mode = sim.cfg.mode;
       if (!h.enabled) return;

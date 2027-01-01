@@ -31,7 +31,7 @@ export function Names({ mode, big = false }: { mode: GameModeId; big?: boolean }
     </span>
   );
 }
-/** All eight games at once, for anyone who would rather pick than walk. */
+/** Every game at once, for anyone who would rather pick than walk. */
 export function Games({ mode }: { mode: GameModeId }) {
   const t = useT(),
     [sel, setSel] = useState(mode),

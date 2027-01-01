@@ -56,6 +56,15 @@ const CONTROLS: Record<GameModeId, Partial<Record<VariantId, Control[]>> & { mai
     classic: both({ keys: LR, icon: 'two', does: 'ctl.circle' }, { keys: SP, icon: 'up', does: 'ctl.jumpRaise' }),
     main: both({ keys: SP, icon: 'up', does: 'pad.jump' }),
   },
+  'kham-pekuok': { main: both({ keys: SP, icon: 'hand', does: 'ctl.bite' }) },
+  'ram-kaoey': {
+    main: both({ keys: SP, icon: 'hand', does: 'ctl.sit' }, { keys: LR, icon: 'two', does: 'ctl.pace' }),
+  },
+  'boum-teuk': { main: both({ keys: SP, icon: 'hand', does: 'ctl.sip' }, { keys: LR, icon: 'foot', does: 'ctl.run' }) },
+  pongrat: { main: both({ keys: SP, icon: 'hand', does: 'ctl.tapSwap' }, { keys: LR, icon: 'foot', does: 'ctl.run' }) },
+  'lout-bav': { main: both({ keys: SP, icon: 'up', does: 'ctl.hop' }, { keys: LR, icon: 'two', does: 'ctl.lean' }) },
+  'dandeum-sloek': { main: both({ keys: MOVE, icon: 'two', does: 'ctl.move' }, { keys: SP, icon: 'hand', does: 'ctl.grab' }) },
+  'veay-kaom': { main: both({ keys: MOVE, icon: 'two', does: 'ctl.turnWalk' }, { keys: SP, icon: 'hand', does: 'ctl.hit' }) },
 };
 export const howKey = (m: GameModeId, v: VariantId, n: 1 | 2 | 3) => `how.${PREFIX[m]}.${v}.${n}` as CopyKey;
 export const variantKey = (m: GameModeId, v: VariantId): CopyKey =>

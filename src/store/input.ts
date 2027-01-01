@@ -41,11 +41,13 @@ export function listenKeys(): () => void {
       } else if (k === 'act' && !onButton) {
         e.preventDefault();
         if (!e.repeat) control.jump = true;
-      } else if ((e.code === 'KeyE' || (e.code === 'Enter' && !onButton)) && s.near && !e.repeat) {
+      } else if ((e.code === 'KeyE' || (e.code === 'Enter' && !onButton)) && !e.repeat) {
         e.preventDefault();
-        // in a room with friends, the first choice is to play together
-        document.querySelector<HTMLButtonElement>('.join .btn-main')?.click();
-      } else if (e.code === 'KeyG' && !e.repeat) session.overlay({ kind: 'games', mode: s.near ?? s.selected });
+        // the red button, whatever it says right now
+        document.querySelector<HTMLButtonElement>('.join .btn-main, [data-act]')?.click();
+      } else if (e.code === 'KeyR' && !e.repeat) document.querySelector<HTMLButtonElement>('[data-turn]')?.click();
+      else if (e.code === 'KeyM' && !e.repeat) session.overlay({ kind: 'map' });
+      else if (e.code === 'KeyG' && !e.repeat) session.overlay({ kind: 'games', mode: s.near ?? s.selected });
       return;
     }
     if (s.screen !== 'match' || s.status !== 'active' || s.overlay) return;
