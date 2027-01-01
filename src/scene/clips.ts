@@ -627,6 +627,15 @@ export const CLIPS = {
     [0.48, { ...TOSS_FOLLOW, hip: [0.02, -0.1, 0.22], rf: [-0.14, 0.14, -0.1, -14, 30] }],
     [0.95, { hip: [0, -0.06, 0.04], lf: [0.13, 0, 0.14, 10, 0], rf: [-0.15, 0, 0.02, -16, 0] }],
   ]),
+  /** the whole throw: read, load, step, let go at 0.465 s, follow through, recover */
+  throwFull: clip(0.98, false, [
+    [0, READY],
+    [0.16, TOSS_LOW],
+    [0.34, TOSS_HIGH],
+    [0.465, TOSS_RELEASE, 'in'],
+    [0.71, TOSS_FOLLOW, 'out'],
+    [0.98, { hip: [0, -0.06, 0.04], lf: [0.13, 0, 0.14, 10, 0], rf: [-0.15, 0, 0.02, -16, 0] }],
+  ]),
   catchReach: clip(0.3, false, [
     [0, READY],
     [

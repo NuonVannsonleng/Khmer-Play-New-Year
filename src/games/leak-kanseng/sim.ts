@@ -25,22 +25,25 @@ export interface LeakState {
   result: 'seat' | 'reclaim' | 'tagged' | 'laps' | null;
   hint: number;
   eligible: boolean;
+  /** whose avatar walks, when it is not the player's */ walker?: number;
+  /** classic, sitting down: is the cloth still to be seen in the walker's hands? */ inHand?: boolean;
+  /** classic, sitting down: the chair the player keeps */ seated?: number;
 }
 
 /** The walker moves anticlockwise seen from above. Angles are measured around the circle's centre. */
 export class LeakSim extends BaseSim<LeakState> {
-  private s!: LeakState;
-  private plan: Alert[] = [];
-  private held = false;
-  private bot!: Rng;
-  private stats: PlayerStats[] = [];
-  private botTotals: number[] = [];
-  private botPick = 0;
-  private footT = -1;
-  private patience = 9;
+  protected s!: LeakState;
+  protected plan: Alert[] = [];
+  protected held = false;
+  protected bot!: Rng;
+  protected stats: PlayerStats[] = [];
+  protected botTotals: number[] = [];
+  protected botPick = 0;
+  protected footT = -1;
+  protected patience = 9;
   constructor(
     c: MatchConfig,
-    private headless = false,
+    protected headless = false,
   ) {
     super(c);
     this.init();
@@ -66,8 +69,8 @@ export class LeakSim extends BaseSim<LeakState> {
     this.begin(0, 0);
   }
   runScores: number[] = [];
-  private runT = 0;
-  private begin(player: number, run: number) {
+  protected runT = 0;
+  protected begin(player: number, run: number) {
     this.plan = schedule(this.cfg.seed, run, this.cfg.difficulty);
     this.s = {
       phase: 'ready',
@@ -103,7 +106,7 @@ export class LeakSim extends BaseSim<LeakState> {
   protected onReady(h: Handoff) {
     this.begin(h.to, this.nextRun);
   }
-  private nextRun = 0;
+  protected nextRun = 0;
   protected onInput(p: number, c: Cmd) {
     const s = this.s;
     if (p !== s.player || this.isBot(p)) return;
@@ -113,7 +116,10 @@ export class LeakSim extends BaseSim<LeakState> {
       if (c.t === 'down' && (c.k === 'left' || c.k === 'right') && s.phase === 'chase') this.foot(c.k);
     }
   }
-  private foot(k: 'left' | 'right') {
+  protected chaseSpeed() {
+    return R.chaser[this.cfg.difficulty];
+  }
+  protected foot(k: 'left' | 'right') {
     const s = this.s;
     if (k !== s.nextFoot) {
       s.speed = Math.max(R.runMin * 0.8, s.speed - 0.45);
@@ -126,7 +132,7 @@ export class LeakSim extends BaseSim<LeakState> {
     s.speed = Math.min(R.runMax, s.speed + (gap < 0.09 ? 0.05 : 0.34));
     this.emit('step', { p: s.player, v: 1 });
   }
-  private drop() {
+  protected drop() {
     const s = this.s,
       n = nearest(s.angle);
     if (Math.abs(n.d) > R.dropArc || s.travelled < 0.5) {
@@ -202,7 +208,7 @@ export class LeakSim extends BaseSim<LeakState> {
       s.speed = Math.max(R.runMin * 0.8, s.speed - 0.95 * STEP);
       if (this.cfg.assist && !bot) s.speed = Math.max(s.speed, 3.7);
       const c = s.chaser!;
-      if (s.pt > R.getUp) c.angle += (R.chaser[this.cfg.difficulty] * STEP) / R.path;
+      if (s.pt > R.getUp) c.angle += (this.chaseSpeed() * STEP) / R.path;
       c.gap = (s.angle - c.angle) * R.path;
       s.seatLeft = TAU - (s.angle - seatAngle(s.target));
       while (s.seatLeft < -1) s.seatLeft += TAU;
@@ -214,7 +220,7 @@ export class LeakSim extends BaseSim<LeakState> {
       if (s.seatLeft <= 0.03) this.end('seat');
     }
   }
-  private press() {
+  protected press() {
     const s = this.s;
     s.suspicion = s.suspicion.map((v, i) => {
       const d = Math.abs(wrapAngle(s.angle - seatAngle(i))),
@@ -223,7 +229,7 @@ export class LeakSim extends BaseSim<LeakState> {
     });
   }
   /** The bot tiptoes past attentive friends and commits when its chosen sitter is distracted. */
-  private botWalk() {
+  protected botWalk() {
     const s = this.s,
       a = nearest(s.angle + 0.35);
     this.held = s.phase === 'walk' && s.moods[a.i] !== 'calm';
@@ -240,7 +246,7 @@ export class LeakSim extends BaseSim<LeakState> {
     )
       this.drop();
   }
-  private notice() {
+  protected notice() {
     const s = this.s;
     s.noticedAt = s.sinceDrop;
     s.phase = 'chase';
@@ -253,7 +259,7 @@ export class LeakSim extends BaseSim<LeakState> {
     this.say('leak.run');
     this.emit('notice', { i: s.target });
   }
-  private end(r: NonNullable<LeakState['result']>) {
+  protected end(r: NonNullable<LeakState['result']>) {
     const s = this.s,
       S = this.stats[s.player];
     s.result = r;
@@ -285,7 +291,7 @@ export class LeakSim extends BaseSim<LeakState> {
     if (this.botTotals.length) this.award(`bot${s.run}`, 1, this.botTotals[s.run] ?? 0);
     this.emit('roundEnd', { i: s.run });
   }
-  private next() {
+  protected next() {
     const s = this.s;
     if (this.local) {
       const np = 1 - s.player,

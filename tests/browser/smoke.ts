@@ -27,12 +27,12 @@ const state = (p: Page) =>
   });
 const until = (p: Page, status: string, ms = 15000) =>
   p.waitForFunction((v) => (window as unknown as Kp).khmerPlay.store.getState().status === v, status, { timeout: ms });
-const start = (p: Page, mode: string, kinds = ['human', 'bot']) =>
+const start = (p: Page, mode: string, kinds = ['human', 'bot'], variant = 'main') =>
   p.evaluate(
-    ([m, k]) =>
+    ([m, k, v]) =>
       (window as unknown as Kp).khmerPlay.session.start({
         mode: m,
-        variant: 'main',
+        variant: v,
         practice: false,
         players: (k as string[]).map((kind, i) => ({
           id: `p${i}`,
@@ -43,7 +43,7 @@ const start = (p: Page, mode: string, kinds = ['human', 'bot']) =>
           ready: true,
         })),
       }),
-    [mode, kinds] as const,
+    [mode, kinds, variant] as const,
   );
 
 /** Overflow, small targets and a primary action above the fold. */
@@ -74,7 +74,7 @@ const audit = (p: Page) =>
         return !e.closest('.sr-only') && (r.right > w + 1 || r.left < -1);
       })
       .map((e) => (e.textContent ?? '').slice(0, 20));
-    const main = document.querySelector('main .btn-main')?.getBoundingClientRect();
+    const main = document.querySelector('.join .btn-main')?.getBoundingClientRect();
     return {
       overflow: document.documentElement.scrollWidth - w,
       small: [...new Set(small)].slice(0, 5),
@@ -95,6 +95,7 @@ for (const size of [
   [360, 800],
   [390, 844],
   [844, 390],
+  [1280, 620],
   [768, 1024],
   [1440, 900],
 ] as [number, number][])
@@ -102,6 +103,8 @@ for (const size of [
     const o = await open(b, size, {}, { touch: size[0] < 1000 }),
       { page } = o;
     await ready(page);
+    await page.evaluate(() => (window as unknown as Kp).khmerPlay.session.goTo('bos-angkunh'));
+    await page.locator('.join').waitFor({ timeout: 20000 });
     for (const locale of ['en', 'km'])
       for (const theme of ['day', 'night']) {
         await page.evaluate(
@@ -117,6 +120,9 @@ for (const size of [
         check(hub.lang === locale && !hub.raw, `${tag} language, raw keys ${hub.raw}`);
         for (const ov of [
           { kind: 'setup', mode: 'sdaech-chong', local: true },
+          { kind: 'setup', mode: 'kouh-traloak', local: false },
+          { kind: 'games', mode: 'leak-kanseng' },
+          { kind: 'friend' },
           { kind: 'rules', mode: 'bos-angkunh', variant: 'main' },
           { kind: 'settings' },
           { kind: 'badges' },
@@ -134,25 +140,126 @@ for (const size of [
       }
     return o;
   };
+/** Reachable and big enough for a thumb: every game button, in every game, on three phone shapes. */
+for (const size of [
+  [360, 800],
+  [390, 844],
+  [844, 390],
+] as [number, number][])
+  jobs[`pads-${size.join('x')}`] = async () => {
+    const o = await open(b, size, { locale: size[0] === 390 ? 'km' : 'en' }, { touch: true }),
+      { page } = o;
+    await ready(page);
+    for (const [mode, variant] of [
+      ['chol-chhoung', 'classic'],
+      ['bos-angkunh', 'classic'],
+      ['teanh-proat', 'classic'],
+      ['leak-kanseng', 'classic'],
+      ['chab-kon-khlaeng', 'classic'],
+      ['kouh-traloak', 'race'],
+      ['lort-antaek', 'classic'],
+    ]) {
+      await start(page, mode, ['human', 'bot'], variant);
+      await until(page, 'active');
+      await page.evaluate(() => (window as unknown as Kp).khmerPlay.store.setState({ input: 'touch' }));
+      await page.locator('.pad').first().waitFor();
+      const r = await page.evaluate(() => {
+        const q = [...document.querySelectorAll<HTMLElement>('.pad')].map((e) => ({ e, r: e.getBoundingClientRect() }));
+        const hit = q.filter(({ e, r }) => {
+          const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return !t || !e.contains(t);
+        });
+        const clash = q.filter((a, i) =>
+          q.some(
+            (c, k) =>
+              k > i &&
+              a.r.left < c.r.right - 1 &&
+              c.r.left < a.r.right - 1 &&
+              a.r.top < c.r.bottom - 1 &&
+              c.r.top < a.r.bottom - 1,
+          ),
+        );
+        return {
+          n: q.length,
+          min: Math.min(...q.map((x) => Math.min(x.r.width, x.r.height))),
+          off: q.filter((x) => x.r.left < 0 || x.r.right > innerWidth || x.r.bottom > innerHeight).length,
+          hit: hit.length,
+          clash: clash.length,
+        };
+      });
+      check(
+        r.n > 0 && r.min >= 60 && !r.off && !r.hit && !r.clash,
+        `${size.join('x')} ${mode} ${variant}: ${r.n} buttons, smallest side ${r.min.toFixed(0)}px, off ${r.off}, covered ${r.hit}, overlapping ${r.clash}`,
+      );
+      await page.evaluate(() => (window as unknown as Kp).khmerPlay.session.exit());
+      await page.locator('.village-ui').waitFor();
+    }
+    return o;
+  };
+jobs.first = async () => {
+  const o = await open(b, [390, 844], { met: false, walked: false }, { touch: true }),
+    { page } = o;
+  await ready(page);
+  const d = page.locator('dialog[open]');
+  await d.waitFor();
+  await d.locator('input[value=vannak]').check({ force: true });
+  await d.locator('.btn-main').tap();
+  await page.waitForTimeout(700);
+  check(
+    await page.evaluate(() => (window as unknown as Kp).khmerPlay.prefs.getState().seats[0].avatar === 'vannak'),
+    'first visit: picking a friend changes who you are',
+  );
+  const pos = () =>
+      page.evaluate(() => {
+        const w = (window as unknown as Kp).khmerPlay.director.village.walker;
+        return { x: w.x as number, z: w.z as number };
+      }),
+    a = await pos(),
+    cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 100, y: 560, id: 1 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 100, y: 490, id: 1 }] });
+  await page.waitForTimeout(900);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const z = await pos();
+  check(Math.hypot(z.x - a.x, z.z - a.z) > 1, `sliding a thumb walks (${Math.hypot(z.x - a.x, z.z - a.z).toFixed(1)} m)`);
+  return o;
+};
 jobs.keyboard = async () => {
   const o = await open(b),
     { page } = o;
   await ready(page);
-  await page.locator('header button', { hasText: 'How to play' }).focus();
+  const at = () =>
+      page.evaluate(() => {
+        const w = (window as unknown as Kp).khmerPlay.director.village.walker;
+        return { x: w.x as number, z: w.z as number };
+      }),
+    a = await at();
+  await page.keyboard.down('KeyW');
+  // the first frames after loading can hitch, so wait for the steps rather than for a fixed time
+  let z = a;
+  for (let i = 0; i < 30 && Math.hypot(z.x - a.x, z.z - a.z) < 1; i++) {
+    await page.waitForTimeout(100);
+    z = await at();
+  }
+  await page.keyboard.up('KeyW');
+  check(Math.hypot(z.x - a.x, z.z - a.z) > 0.8, 'W walks forward');
+  await page.locator('.village-side button').first().focus();
   await page.keyboard.press('Enter');
   await page.locator('dialog[open]').waitFor();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
-  check((await page.locator('dialog[open]').count()) === 0, 'Escape closes the rules');
+  check((await page.locator('dialog[open]').count()) === 0, 'Escape closes the list of games');
   check(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('How to play')),
+    await page.evaluate(() => !!document.activeElement?.closest('.village-side')),
     'focus returns to the button that opened it',
   );
-  await page.locator('main li').nth(3).locator('button').first().click();
-  await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().previewing === 'leak-kanseng', null, {
-    timeout: 15000,
-  });
-  check((await page.locator('h1').first().textContent())?.length, 'selecting a card changes the live scene');
+  await page.evaluate(() => (window as unknown as Kp).khmerPlay.session.goTo('leak-kanseng'));
+  await page.locator('.join').waitFor({ timeout: 20000 });
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await page.keyboard.press('KeyE');
+  await page.locator('dialog[open] button[type=submit]').waitFor();
+  check((await state(page)).selected === 'leak-kanseng', 'walking up to a game and pressing E opens that game');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => (window as unknown as Kp).khmerPlay.prefs.getState().set({ theme: 'night', locale: 'km' }));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await ready(page);
@@ -160,6 +267,40 @@ jobs.keyboard = async () => {
     await page.evaluate(() => document.documentElement.lang === 'km' && document.documentElement.dataset.theme === 'night'),
     'language and theme survive a reload',
   );
+  return o;
+};
+jobs.sound = async () => {
+  const o = await open(b),
+    { page } = o;
+  await ready(page);
+  await page.mouse.click(700, 500);
+  await page.waitForTimeout(500);
+  const live = () =>
+    page.evaluate(async () => {
+      const a = (window as any).khmerPlay.audio,
+        n = a.ctx.createAnalyser(),
+        d = new Float32Array(2048);
+      a.master.connect(n);
+      let peak = 0;
+      for (let i = 0; i < 24; i++) {
+        await new Promise((r) => setTimeout(r, 30));
+        n.getFloatTimeDomainData(d);
+        for (const v of d) peak = Math.max(peak, Math.abs(v));
+      }
+      a.master.disconnect(n);
+      return peak;
+    });
+  check((await live()) > 0.0005, 'the village can be heard');
+  const set = (v: object) => page.evaluate((x) => (window as unknown as Kp).khmerPlay.prefs.getState().set(x), v);
+  await set({ levels: { effects: 1, ambience: 0 } });
+  await page.waitForTimeout(1100);
+  check((await live()) < 0.0005, 'village sounds turned down to nothing are silent');
+  await page.evaluate(() => (window as any).khmerPlay.audio.drum({}));
+  check((await live()) > 0.02, 'game sounds still play on their own channel');
+  await set({ sound: false });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => (window as any).khmerPlay.audio.drum({}));
+  check((await live()) < 0.002, 'mute silences everything');
   return o;
 };
 jobs.interrupt = async () => {
@@ -263,8 +404,10 @@ jobs.webgl = async () => {
     /[\u1780-\u17ff]/.test((await page.locator('.stage').textContent()) ?? ''),
     'no WebGL: explained in Khmer with a way to retry',
   );
-  await page.locator('header button:visible').nth(1).click();
+  await page.locator('.village-side button').first().click();
   await page.locator('dialog[open]').waitFor();
+  await page.locator('.games-detail .btn-line').first().click();
+  await page.waitForTimeout(300);
   check(((await page.locator('dialog[open]').textContent()) ?? '').length > 200, 'no WebGL: the rules are still readable');
   const two = await open(b),
     q = two.page;

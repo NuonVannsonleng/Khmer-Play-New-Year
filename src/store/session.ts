@@ -3,6 +3,7 @@ import { audio } from '@/audio/engine';
 import { MODES } from '@/games/registry';
 import {
   AVATARS,
+  type AvatarId,
   type Cmd,
   type GameEvent,
   type GameModeId,
@@ -26,6 +27,8 @@ export type Overlay =
   | { kind: 'settings' }
   | { kind: 'badges' }
   | { kind: 'setup'; mode: GameModeId; local: boolean }
+  | { kind: 'games'; mode: GameModeId }
+  | { kind: 'friend' }
   | { kind: 'confirm'; what: 'exit' | 'restart' };
 export interface SetupChoice {
   mode: GameModeId;
@@ -51,11 +54,12 @@ interface SessionState {
   stage: 'boot' | 'ready' | 'error' | 'nowebgl' | 'lost';
   input: 'key' | 'mouse' | 'touch';
   previewing: GameModeId | null;
+  /** the game circle you are standing in */ near: GameModeId | null;
 }
 export const useSession = create<SessionState>()(() => ({
   screen: 'hub',
   selected: 'chol-chhoung',
-  variant: 'main',
+  variant: 'classic',
   status: 'idle',
   count: 0,
   hud: null,
@@ -70,6 +74,7 @@ export const useSession = create<SessionState>()(() => ({
   stage: 'boot',
   input: 'mouse',
   previewing: null,
+  near: null,
 }));
 const get = useSession.getState,
   set = useSession.setState;
@@ -79,6 +84,8 @@ let director: Director | null = null,
   roundStart = 0,
   opening = 0;
 const COUNT = 0.62;
+/** the documented form comes first in every list, so it is the default */
+const first = (m: GameModeId) => MODES[m].variants[0];
 export const getDirector = () => director;
 const makeSeed = () => (typeof crypto !== 'undefined' ? crypto.getRandomValues(new Uint32Array(1))[0] : Date.now()) % 1_000_000;
 const human = (s: Sim, i?: number) => i !== undefined && s.cfg.players[i]?.kind === 'human';
@@ -95,7 +102,7 @@ function badgesFor(ev: GameEvent[], s: Sim): BadgeId[] {
       out.push('fullPull');
     if (e.type === 'reclaim' && me) out.push('unseen');
     if (e.type === 'safe' && me) out.push('guardian');
-    if (m === 'sdaech-chong' && s.cfg.variant === 'main' && e.type === 'match' && me) out.push('mindReader');
+    if (m === 'sdaech-chong' && s.cfg.variant !== 'challenges' && e.type === 'match' && me) out.push('mindReader');
     if (e.type === 'mult' && e.v === 4 && human(s, s.hud.turn)) out.push('onBeat');
     if (m === 'lort-antaek' && e.type === 'finish' && me && s.hud.hearts === 3) out.push('lightFeet');
   }
@@ -170,6 +177,12 @@ export const directorHooks = {
     }
     if (s.done) settle(s);
   },
+  near(m: GameModeId | null) {
+    if (get().near !== m) set(m ? { near: m, selected: m, variant: first(m) } : { near: null });
+  },
+  moved() {
+    if (!usePrefs.getState().walked) usePrefs.getState().set({ walked: true });
+  },
   onFrame() {
     const m = director?.match;
     if (!m) return;
@@ -201,7 +214,7 @@ export const session = {
   attach(d: Director | null) {
     director = d;
   },
-  async preview(mode: GameModeId, variant: VariantId = 'main') {
+  async preview(mode: GameModeId, variant: VariantId = first(mode)) {
     const d = director;
     if (!d?.ready) return;
     try {
@@ -211,9 +224,26 @@ export const session = {
     }
   },
   select(mode: GameModeId) {
-    if (get().selected === mode && get().previewing === mode) return;
-    set({ selected: mode, variant: 'main' });
-    void session.preview(mode);
+    set({ selected: mode, variant: first(mode) });
+  },
+  /** Become one of the friends. The village keeps running while the model arrives. */
+  async become(avatar: AvatarId) {
+    const p = usePrefs.getState(),
+      seats = [...p.seats],
+      clash = seats.findIndex((s, i) => i > 0 && s.avatar === avatar);
+    if (clash > 0) seats[clash] = { ...seats[clash], avatar: seats[0].avatar };
+    seats[0] = { ...seats[0], avatar };
+    p.set({ seats, met: true });
+    try {
+      await director?.walkAs(avatar);
+    } catch {
+      set({ stage: 'error' });
+    }
+  },
+  /** Walk to a game on your own two feet. */
+  goTo(mode: GameModeId) {
+    set({ overlay: null, selected: mode });
+    director?.village.goTo(mode);
   },
   async start(c: SetupChoice) {
     audio.unlock();
@@ -225,7 +255,7 @@ export const session = {
       players: c.players.map((x) => ({ ...x, ready: true })),
       difficulty: p.difficulty,
       assist: p.assist,
-      practice: c.practice && MODES[c.mode].hasPractice,
+      practice: c.practice && MODES[c.mode].hasPractice && c.variant === 'main',
       seed: makeSeed(),
     };
     await session.open(cfg);
@@ -307,27 +337,45 @@ export const session = {
     void session.open({
       ...c,
       mode,
-      variant: 'main',
+      variant: first(mode),
       players,
       matchId: `m${Date.now().toString(36)}`,
       seed: makeSeed(),
-      practice: MODES[mode].hasPractice && !usePrefs.getState().practiced.includes(mode),
+      practice: false,
     });
   },
   exit() {
     opening++;
-    director?.closeMatch();
-    set({ screen: 'hub', status: 'idle', cfg: null, outcome: null, hud: null, handoff: null, overlay: null, variant: 'main' });
-    void session.preview(get().selected);
+    const d = director,
+      mode = get().selected;
+    d?.closeMatch();
+    set({ near: null, previewing: null });
+    if (d) {
+      d.village.standAt(mode);
+      void d
+        .walkAs(usePrefs.getState().seats[0].avatar)
+        .then(() => d.village.relabel(usePrefs.getState().locale, usePrefs.getState().done));
+    }
+    set({
+      screen: 'hub',
+      status: 'idle',
+      cfg: null,
+      outcome: null,
+      hud: null,
+      handoff: null,
+      overlay: null,
+      variant: first(mode),
+    });
   },
   overlay(o: Overlay) {
     const s = get();
     if (o && s.screen === 'match') session.pause();
     set({ overlay: o });
     if (o?.kind === 'rules') void session.preview(o.mode, o.variant);
-    else if (!o && s.screen === 'match') director?.closeDemo();
-    else if (!o && s.overlay?.kind === 'rules' && (s.overlay.mode !== s.selected || s.overlay.variant !== 'main'))
-      void session.preview(s.selected);
+    else if (s.overlay?.kind === 'rules') {
+      director?.closeDemo();
+      set({ previewing: null });
+    }
   },
   skipPractice() {
     const c = get().cfg;

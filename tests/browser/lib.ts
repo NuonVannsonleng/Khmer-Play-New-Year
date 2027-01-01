@@ -43,7 +43,7 @@ export async function open(
         /* storage off */
       }
     },
-    JSON.stringify({ version: 2, ...saved }),
+    JSON.stringify({ version: 2, met: true, walked: true, ...saved }),
   );
   await page.goto(`${BASE}/?debug${o.query ?? ''}`, { waitUntil: 'domcontentloaded' });
   return { page, errors };

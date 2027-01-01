@@ -1,7 +1,9 @@
 'use client';
+import { audio } from '@/audio/engine';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { MODES } from '@/games/registry';
 import { modeKey } from '@/i18n';
 import { Director } from '@/scene/director';
 import type { Quality } from '@/scene/world';
@@ -9,6 +11,7 @@ import { reducedMotion, usePrefs } from '@/store/prefs';
 import { directorHooks, getDirector, session, useSession } from '@/store/session';
 import { CourtInput } from './Court';
 import { Icon } from './Icon';
+import { WalkInput } from './Walk';
 import { useT } from './hooks';
 
 const DPR: Record<Quality, number> = { high: 2, medium: 1.5, low: 1 };
@@ -33,6 +36,8 @@ function Engine() {
     dir = useRef<Director | null>(null),
     theme = usePrefs((s) => s.theme),
     quality = usePrefs((s) => s.quality),
+    locale = usePrefs((s) => s.locale),
+    done = usePrefs((s) => s.done),
     slow = useRef({ t: 0, warm: 0 });
   const auto = useRef<Quality>('high');
   const apply = (q: Quality) => {
@@ -49,14 +54,15 @@ function Engine() {
     d.resize(size.width, size.height);
     d.world.setNight(usePrefs.getState().theme === 'night', true);
     if (new URLSearchParams(window.location.search).has('debug'))
-      Object.assign(window, { khmerPlay: { director: d, session, store: useSession, prefs: usePrefs, gl } });
-    d.boot()
+      Object.assign(window, { khmerPlay: { director: d, session, store: useSession, prefs: usePrefs, gl, audio } });
+    const P = usePrefs.getState();
+    d.village.relabel(P.locale, P.done);
+    d.boot(P.seats[0].avatar, !useSession.getState().cfg)
       .then(async () => {
         if (d.disposed) return;
         session.attach(d);
         const c = useSession.getState().cfg;
         if (c) await session.open(c);
-        else await session.preview(useSession.getState().selected);
         if (!d.disposed) useSession.setState({ stage: 'ready' });
       })
       .catch((e) => {
@@ -92,6 +98,9 @@ function Engine() {
     dir.current?.world.setNight(theme === 'night');
   }, [theme]);
   useEffect(() => {
+    dir.current?.village.relabel(locale, done);
+  }, [locale, done]);
+  useEffect(() => {
     if (dir.current)
       apply(quality === 'auto' ? auto.current : quality); /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [quality]);
@@ -115,6 +124,7 @@ function Engine() {
 }
 function Insets({ full }: { full: boolean }) {
   const size = useRef<HTMLDivElement>(null),
+    screen = useSession((s) => s.screen),
     scheme = useSession((s) => s.hud?.scheme),
     status = useSession((s) => s.status),
     rules = useSession((s) => s.overlay?.kind === 'rules'),
@@ -129,7 +139,7 @@ function Insets({ full }: { full: boolean }) {
       if (!d) return;
       const tall = h > w,
         big = input === 'touch' || pads === 'always';
-      if (!full) return d.setInsets({ l: 0, r: 0, t: 0, b: 0 });
+      if (!full || (screen === 'hub' && !rules)) return d.setInsets({ l: 0, r: 0, t: 0, b: 0 });
       if (rules)
         return d.setInsets(
           tall && w <= 760
@@ -147,7 +157,7 @@ function Insets({ full }: { full: boolean }) {
     f();
     window.addEventListener('resize', f);
     return () => window.removeEventListener('resize', f);
-  }, [full, rules, scheme, status, stage, input, pads]);
+  }, [full, rules, scheme, screen, status, stage, input, pads]);
   return <div ref={size} hidden />;
 }
 function Loading() {
@@ -181,7 +191,7 @@ export default function Stage({ full }: { full: boolean }) {
     setKey((k) => k + 1);
   };
   return (
-    <div className={`stage ${full ? 'full' : 'h-full'} ${screen === 'match' ? 'live' : ''}`}>
+    <div className={`stage ${full ? 'full' : 'h-full'} live`}>
       {gl && (
         <Canvas
           key={key}
@@ -189,13 +199,13 @@ export default function Stage({ full }: { full: boolean }) {
           camera={{ fov: 34, near: 0.15, far: 130, manual: true }}
           gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
           role="img"
-          aria-label={t('hub.live', { game: t(modeKey(selected, 'name')) })}
+          aria-label={t(screen === 'hub' ? 'walk.scene' : 'hub.live', { game: t(modeKey(selected, 'name')) })}
         >
           <Engine />
         </Canvas>
       )}
       <Insets full={full} />
-      {screen === 'match' && <CourtInput />}
+      {screen === 'match' ? <CourtInput /> : <WalkInput />}
       {stage === 'boot' && <Loading />}
       {(stage === 'nowebgl' || stage === 'error' || stage === 'lost') && (
         <div role="alert" className="absolute inset-0 z-40 grid place-items-center overflow-y-auto bg-[#1b232c] p-4">
@@ -215,7 +225,7 @@ export default function Stage({ full }: { full: boolean }) {
               </button>
               <button
                 className="btn btn-line"
-                onClick={() => session.overlay({ kind: 'rules', mode: selected, variant: 'main' })}
+                onClick={() => session.overlay({ kind: 'rules', mode: selected, variant: MODES[selected].variants[0] })}
               >
                 <Icon n="book" size={20} />
                 {t('nav.howTo')}

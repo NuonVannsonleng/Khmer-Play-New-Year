@@ -4,20 +4,20 @@ import { useEffect } from 'react';
 import { audio } from '@/audio/engine';
 import { listenKeys } from '@/store/input';
 import { usePrefs } from '@/store/prefs';
-import { useSession } from '@/store/session';
-import { Header } from './Header';
-import { Hub } from './Hub';
+import { session, useSession } from '@/store/session';
+import { Friend, Games } from './Games';
 import { Confirm, Match } from './Match';
 import { Badges, Rules, Settings } from './Panels';
 import { Setup } from './Setup';
+import { Walk } from './Walk';
 
 /** The 3D bundle arrives on its own, so the page and its menus are usable first. */
 const Stage = dynamic(() => import('./Stage'), { ssr: false });
 export function App() {
   const screen = useSession((s) => s.screen),
     overlay = useSession((s) => s.overlay),
-    { locale, theme, motion, sound, ready, load } = usePrefs(),
-    full = screen === 'match' || overlay?.kind === 'rules';
+    { locale, theme, motion, sound, levels, met, ready, load } = usePrefs(),
+    stage = useSession((s) => s.stage);
   useEffect(() => {
     load();
     if (window.matchMedia('(pointer: coarse)').matches) useSession.setState({ input: 'touch' });
@@ -40,14 +40,48 @@ export function App() {
   useEffect(() => {
     audio.mute(!sound);
   }, [sound]);
+  useEffect(() => audio.setLevels(levels), [levels]);
+  // breeze in the village and at the games, never while the tab is hidden
   useEffect(() => {
-    document.body.style.overflow = full || overlay ? 'hidden' : '';
-  }, [full, overlay]);
+    if (!ready || !sound || levels.ambience === 0) return;
+    const run = () => audio.ambience(!document.hidden, theme === 'night');
+    const first = () => {
+      audio.unlock();
+      window.setTimeout(run, 60);
+    };
+    run();
+    window.addEventListener('pointerup', first, { once: true });
+    window.addEventListener('keydown', first, { once: true });
+    document.addEventListener('visibilitychange', run);
+    return () => {
+      window.removeEventListener('pointerup', first);
+      window.removeEventListener('keydown', first);
+      document.removeEventListener('visibilitychange', run);
+      audio.ambience(false);
+    };
+  }, [ready, sound, theme, levels.ambience]);
+  // one quiet sound per control: an open ring for the main choice, a damped one for going back
+  useEffect(() => {
+    const f = (e: MouseEvent) => {
+      const b = (e.target as Element).closest?.('button, label.seg');
+      if (!b || b.closest('.pad, .pad-row') || (b as HTMLButtonElement).disabled) return;
+      if (b.matches('.btn-main')) audio.ring();
+      else if (b.matches('[data-back], .btn-quiet')) audio.damp();
+      else audio.tap();
+    };
+    document.addEventListener('click', f, true);
+    return () => document.removeEventListener('click', f, true);
+  }, []);
+  // The first visit opens with "pick a friend". Everything else can wait until you are standing in the yard.
+  useEffect(() => {
+    if (ready && !met && stage === 'ready' && screen === 'hub' && !overlay) session.overlay({ kind: 'friend' });
+  }, [ready, met, stage, screen, overlay]);
   return (
     <>
-      {screen === 'hub' && <Header />}
-      <div className={screen === 'hub' ? 'h-[38vh] min-h-[220px] w-full sm:h-[43vh]' : ''}>{ready && <Stage full={full} />}</div>
-      {screen === 'hub' ? <Hub /> : <Match />}
+      {ready && <Stage full />}
+      {ready && (screen === 'hub' ? <Walk /> : <Match />)}
+      {overlay?.kind === 'games' && <Games mode={overlay.mode} />}
+      {overlay?.kind === 'friend' && <Friend />}
       {overlay?.kind === 'rules' && <Rules mode={overlay.mode} variant={overlay.variant} />}
       {overlay?.kind === 'settings' && <Settings />}
       {overlay?.kind === 'badges' && <Badges />}

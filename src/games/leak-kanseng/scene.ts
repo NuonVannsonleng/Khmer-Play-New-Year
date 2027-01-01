@@ -49,7 +49,8 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
   });
   const pick = groundRing(0.36, 0.42, '#fff3dc', 0.95),
     seat = groundRing(0.38, 0.46, '#f3c862', 0.95);
-  root.add(pick, seat);
+  const you = groundRing(0.44, 0.52, '#c83e37', 0.95);
+  root.add(pick, seat, you);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(R.path - 0.02, R.path + 0.02, 96).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: '#f6ead8', transparent: true, opacity: 0.4, roughness: 1, depthWrite: false }),
@@ -57,9 +58,9 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
   ring.position.y = 0.008;
   root.add(ring);
   void chalk;
-  const setup = (player: number, run: number) => {
+  const setup = (player: number, run: number, who = player) => {
     key = `${player}-${run}`;
-    const w = ctx.cfg.players[player].avatar;
+    const w = ctx.cfg.players[who]?.avatar ?? ids[1];
     walker = acts.get(w)!;
     sitters = ids.filter((i) => i !== w).map((i) => acts.get(i)!);
     sitters.forEach((a, i) => {
@@ -73,7 +74,7 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
     });
   };
   const s0 = sim.snapshot();
-  setup(s0.player, s0.run);
+  setup(s0.player, s0.run, s0.walker);
   const pos = v3(),
     hand = v3(),
     cen = v3(0, 0.9, 0);
@@ -92,7 +93,8 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
     events(ev) {
       const s = sim.snapshot();
       for (const e of ev) {
-        if (e.type === 'drop') {
+        if (e.type === 'fake') walker.play('drop', { fade: 0.1 });
+        else if (e.type === 'drop') {
           walker.play('drop', { fade: 0.1 });
           dropped = true;
           dropT = 0;
@@ -102,7 +104,8 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
           sitters[e.i!].play('sitNotice', { fade: 0.1, restart: true });
           sitters[e.i!].mood = 'oh';
           walker.mood = 'oh';
-          chase = 0;
+          chase = s.seated === undefined ? 0 : 0.25;
+          dropped = true;
         } else if (e.type === 'step') ctx.world.puff(walker.pos.x, walker.pos.z, 2, 0.5);
         else if (e.type === 'stumble') ctx.world.puff(walker.pos.x, walker.pos.z, 4, 0.9);
         else if (e.type === 'seat') {
@@ -142,7 +145,7 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
     update(dt) {
       const s = sim.snapshot();
       if (key !== `${s.player}-${s.run}`) {
-        setup(s.player, s.run);
+        setup(s.player, s.run, s.walker);
         ang = s.angle;
         dropped = seated = false;
         place(walker, ang, R.path);
@@ -174,7 +177,7 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
           const nb = sitters[(i + (i % 2 ? 7 : 1)) % 8];
           a.lookAt = m === 'calm' ? (i % 3 ? nb.joint('head', v3()) : null) : cen;
         }
-        const k = tgt || s.phase === 'end' ? 0 : m === 'listen' ? 1 : m === 'warn' ? 0.55 : 0,
+        const k = tgt || s.phase === 'end' || s.seated !== undefined ? 0 : m === 'listen' ? 1 : m === 'warn' ? 0.55 : 0,
           L = lines[i].material as THREE.MeshBasicMaterial,
           F = fills[i].material as THREE.MeshBasicMaterial;
         L.opacity += (k * 0.95 - L.opacity) * damp(9, dt);
@@ -198,6 +201,12 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
         a.play('groan', { fade: 0.3 });
       }
       dropT += dt;
+      // sitting down, the cloth is never drawn where you could not have seen it
+      const hide = s.seated !== undefined && !s.inHand && s.phase !== 'chase' && s.phase !== 'end' && s.phase !== 'ready';
+      scarf.group.visible = !hide;
+      // the clue to watch for has to read from across the circle
+      scarf.group.scale.setScalar(s.seated === undefined ? 1 : 1.7);
+      if (s.seated !== undefined && s.phase === 'end' && s.scarf) dropped = true;
       if (dropped && s.scarf && !(s.result === 'reclaim' && s.pt > 0.15)) {
         const g = seatAngle(s.scarf.on),
           R1 = R.ring + 0.52;
@@ -207,7 +216,9 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
         scarf.pos.lerp(hand, damp(40, dt));
       }
       scarf.vel.set(0, 0, 0);
-      pick.visible = s.phase === 'walk' && s.hint >= 0;
+      you.visible = s.seated !== undefined && s.phase !== 'chase' && s.phase !== 'end';
+      if (you.visible) you.position.set(px(0, R.ring), 0.016, pz(0, R.ring));
+      pick.visible = s.phase === 'walk' && s.hint >= 0 && s.seated === undefined;
       if (pick.visible) {
         const g = seatAngle(s.hint),
           R1 = R.ring + 0.52;
@@ -227,6 +238,11 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
       scarf.update(dt, ctx.world.wind);
     },
     shot(portrait): Shot {
+      const sit = sim.snapshot().seated !== undefined;
+      if (sit)
+        return portrait
+          ? { at: v3(0, 0.3, 0), yaw: Math.PI / 2, pitch: 0.72, w: 6.9, h: 6.2, fov: 38 }
+          : { at: v3(0, 0.4, 0), yaw: Math.PI / 2, pitch: 0.56, w: 7.2, h: 4.9, fov: 36 };
       return portrait
         ? { at: v3(0, 0.3, 0), yaw: -0.2, pitch: 0.82, w: 6.9, h: 6.2, fov: 38 }
         : { at: v3(0, 0.35, 0), yaw: -0.25, pitch: 0.66, w: 7.2, h: 5.1, fov: 34 };
@@ -234,7 +250,7 @@ export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
     dispose() {
       acts.forEach((a) => a.dispose());
       scarf.dispose();
-      [...fills, ...lines, pick, seat, ring].forEach(disposeTree);
+      [...fills, ...lines, pick, seat, you, ring].forEach(disposeTree);
     },
   } satisfies GameView;
 };

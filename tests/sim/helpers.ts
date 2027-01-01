@@ -17,7 +17,7 @@ export const cfg = (
   seed: o.seed ?? 1234,
 });
 /** Step until done or the limit. `drive` may send input before each tick, which is how a scripted person plays. */
-export function run<T extends Sim>(sim: T, drive?: (s: T) => void, limit = 60 * 400): GameEvent[] {
+export function run<T extends Sim>(sim: T, drive?: (s: T) => void, limit = 60 * 600): GameEvent[] {
   const log: GameEvent[] = [];
   for (let i = 0; i < limit && !sim.done; i++) {
     if (sim.handoff) sim.input(sim.handoff.to, { t: 'ready' });

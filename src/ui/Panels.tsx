@@ -8,40 +8,30 @@ import { modeKey } from '@/i18n';
 import { BADGES, badgeKey, usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Dialog, Segments, Toggle } from './Dialog';
+import { Controls, Steps, variantKey } from './how';
 import { Icon } from './Icon';
 import { useT } from './hooks';
 
 export function RulesBody({ mode, variant }: { mode: GameModeId; variant: VariantId }) {
   const t = useT(),
-    input = useSession((s) => s.input),
-    k = (s: 'goal' | 'keys' | 'touch' | 'scoring' | 'people' | 'arcade' | 'src') => t(modeKey(mode, s, variant)),
-    src = variant === 'claps' ? CLAPS_SOURCE : MODES[mode].source;
-  const ctl = [
-    ['rules.keys', 'keys'],
-    ['rules.touch', 'touch'],
-  ] as const;
+    touch = useSession((s) => s.input === 'touch'),
+    k = (s: 'scoring' | 'people' | 'arcade' | 'classic' | 'src') => t(modeKey(mode, s, variant)),
+    shells = mode === 'kouh-traloak' && (variant === 'claps' || variant === 'classic'),
+    src = shells ? CLAPS_SOURCE : MODES[mode].source;
   return (
     <div className="flex flex-col gap-5">
+      <Steps mode={mode} variant={variant} />
       <section>
-        <h3 className="font-semibold">{t('rules.goal')}</h3>
-        <p className="mt-1">{k('goal')}</p>
+        <h3 className="mb-2 font-semibold">{t('rules.controls')}</h3>
+        <Controls mode={mode} variant={variant} touch={touch} />
       </section>
-      <section>
-        <h3 className="font-semibold">{t('rules.controls')}</h3>
-        <dl className="mt-1 flex flex-col gap-2">
-          {(input === 'touch' ? [...ctl].reverse() : ctl).map(([a, b]) => (
-            <div key={a}>
-              <dt className="text-sm text-soft">{t(a)}</dt>
-              <dd>{k(b)}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-      <section>
-        <h3 className="font-semibold">{t('rules.scoring')}</h3>
-        <p className="mt-1">{k('scoring')}</p>
-      </section>
-      <section className="rounded-[14px] border border-line bg-panel p-4">
+      {variant === 'main' && (
+        <section>
+          <h3 className="font-semibold">{t('rules.scoring')}</h3>
+          <p className="mt-1">{k('scoring')}</p>
+        </section>
+      )}
+      <section className="rounded-2xl border border-line bg-panel p-4">
         <h3 className="font-semibold">{t('rules.people')}</h3>
         <p className="mt-1">{k('people')}</p>
         <p className="mt-2 text-sm text-soft">{t('rules.varies')}</p>
@@ -54,9 +44,9 @@ export function RulesBody({ mode, variant }: { mode: GameModeId; variant: Varian
           {t('rules.source', { name: k('src') })}
         </a>
       </section>
-      <section className="rounded-[14px] border border-line p-4">
+      <section className="rounded-2xl border border-line p-4">
         <h3 className="font-semibold">{t('rules.arcade')}</h3>
-        <p className="mt-1">{k('arcade')}</p>
+        <p className="mt-1">{k(variant === 'classic' ? 'classic' : 'arcade')}</p>
       </section>
     </div>
   );
@@ -74,7 +64,7 @@ export function Rules({ mode, variant }: { mode: GameModeId; variant: VariantId 
             <span className="sr-only">{t('hub.choose')}</span>
             <select
               value={mode}
-              onChange={(e) => show(e.target.value as GameModeId, 'main')}
+              onChange={(e) => show(e.target.value as GameModeId, MODES[e.target.value as GameModeId].variants[0])}
               className="h-12 w-full rounded-xl border border-line bg-panel px-3 text-lg font-semibold"
             >
               {MODE_IDS.map((m) => (
@@ -86,15 +76,12 @@ export function Rules({ mode, variant }: { mode: GameModeId; variant: VariantId 
           </label>
         )}
         {inMatch && <p className="text-xl font-bold">{t(modeKey(mode, 'name'))}</p>}
-        {MODES[mode].variants.length > 1 && !inMatch && mode === 'kouh-traloak' && (
-          <Segments
+        {!inMatch && (
+          <Segments<VariantId>
             name="rv"
             label={t('setup.variant')}
             value={variant}
-            options={[
-              { v: 'main' as VariantId, label: t('variant.raceName') },
-              { v: 'claps' as VariantId, label: t('variant.claps') },
-            ]}
+            options={MODES[mode].variants.map((v) => ({ v, label: t(variantKey(mode, v)) }))}
             onChange={(v) => show(mode, v)}
           />
         )}
@@ -204,6 +191,24 @@ export function Settings() {
             p.set({ sound });
           }}
         />
+        {(['effects', 'ambience'] as const).map((b) => (
+          <label key={b} className="flex min-h-12 items-center justify-between gap-4 font-medium">
+            {t(`settings.${b}`)}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(p.levels[b] * 100)}
+              disabled={!p.sound}
+              onChange={(e) => p.set({ levels: { ...p.levels, [b]: Number(e.target.value) / 100 } })}
+              onPointerUp={() => {
+                audio.unlock();
+                if (b === 'effects') audio.shell(0);
+              }}
+              className="h-12 w-44 accent-terracotta"
+            />
+          </label>
+        ))}
         <Segments
           name="theme"
           label={t('settings.theme')}
@@ -292,6 +297,14 @@ export function Settings() {
     </Dialog>
   );
 }
+/** A saved record in the unit its game is scored in. */
+function bestText(m: GameModeId, v: VariantId, n: number) {
+  if (m === 'chab-kon-khlaeng') return `${(n / 100).toFixed(1)} s`;
+  if (m === 'kouh-traloak' && v === 'race') return `${((10000 - n) / 100).toFixed(1)} s`;
+  if (m === 'kouh-traloak' && v === 'classic') return `${n}%`;
+  if (m === 'teanh-proat') return <Icon n="check" />;
+  return n;
+}
 export function Badges() {
   const t = useT(),
     { badges, best } = usePrefs(),
@@ -300,7 +313,7 @@ export function Badges() {
         const [m, variant, d, a] = k.split(':');
         return { m: m as GameModeId, variant, d, a, v };
       })
-      .filter((r) => MODE_IDS.includes(r.m));
+      .filter((r) => MODE_IDS.includes(r.m) && MODES[r.m].variants.includes(r.variant as VariantId));
   return (
     <Dialog title={t('badges.title')} onClose={() => session.overlay(null)}>
       <p className="text-soft">{t('badges.count', { n: badges.length, t: BADGES.length })}</p>
@@ -333,15 +346,13 @@ export function Badges() {
             <li key={`${r.m}${r.variant}${r.d}${r.a}`} className="flex items-center justify-between gap-3 py-2.5">
               <span>
                 {t(modeKey(r.m, 'name'))}
-                {r.variant !== 'main' && `, ${t(r.variant === 'claps' ? 'variant.claps' : 'variant.challenges')}`}
+                {`, ${t(variantKey(r.m, r.variant as VariantId))}`}
                 <span className="block text-sm text-soft">
                   {t(`skill.${r.d}` as 'skill.easy')}
                   {r.a === 'assist' && `, ${t('setup.assist')}`}
                 </span>
               </span>
-              <span className="text-lg font-semibold tabular-nums">
-                {r.m === 'teanh-proat' ? <Icon n="check" /> : r.m === 'chab-kon-khlaeng' ? `${(r.v / 100).toFixed(1)} s` : r.v}
-              </span>
+              <span className="text-lg font-semibold tabular-nums">{bestText(r.m, r.variant as VariantId, r.v)}</span>
             </li>
           ))}
         </ul>

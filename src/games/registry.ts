@@ -1,4 +1,9 @@
 import type { GameModeId, MatchConfig, Sim, VariantId } from './core/types';
+import { CholClassicSim } from './chol-chhoung/classic';
+import { RaceSim } from './kouh-traloak/race';
+import { LeakClassicSim } from './leak-kanseng/classic';
+import { LortClassicSim } from './lort-antaek/classic';
+import { TeanhClassicSim } from './teanh-proat/classic';
 import { CholSim } from './chol-chhoung/sim';
 import { TeanhSim } from './teanh-proat/sim';
 import { LeakSim } from './leak-kanseng/sim';
@@ -25,7 +30,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '20–40',
     maxLocal: 2,
-    variants: ['main'],
+    variants: ['classic', 'main'],
     hasPractice: true,
     source: 'https://km.wikipedia.org/wiki/ល្បែងចោលឈូង',
   },
@@ -35,7 +40,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '30–50',
     maxLocal: 2,
-    variants: ['main'],
+    variants: ['classic', 'main'],
     hasPractice: true,
     source: 'https://intocambodia.org/content/bos-angkunh',
   },
@@ -45,7 +50,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '20',
     maxLocal: 2,
-    variants: ['main'],
+    variants: ['classic', 'main'],
     hasPractice: false,
     source: 'https://ich.unesco.org/en/RL/tugging-rituals-and-games-01080',
   },
@@ -55,7 +60,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '20–35',
     maxLocal: 2,
-    variants: ['main'],
+    variants: ['classic', 'main'],
     hasPractice: false,
     source: 'https://km.wikipedia.org/wiki/ល្បែងលាក់កន្សែង',
   },
@@ -65,7 +70,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '30',
     maxLocal: 2,
-    variants: ['main'],
+    variants: ['classic', 'main'],
     hasPractice: false,
     source: 'https://www.cambodianess.com/index.php/article/chap-kon-khleng-a-traditional-khmer-new-year-game',
   },
@@ -75,7 +80,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–6',
     seconds: '20–40',
     maxLocal: 6,
-    variants: ['main', 'challenges'],
+    variants: ['classic', 'main', 'challenges'],
     hasPractice: false,
     source: 'https://intocambodia.org/content/sdech-jang-game-king-game',
   },
@@ -85,7 +90,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '40',
     maxLocal: 2,
-    variants: ['main', 'claps'],
+    variants: ['classic', 'race', 'claps', 'main'],
     hasPractice: false,
     rhythm: true,
     source: 'https://akp.gov.kh/kh/post/detail/367588',
@@ -96,7 +101,7 @@ export const MODES: Record<GameModeId, ModeInfo> = {
     humans: '1–2',
     seconds: '30–45',
     maxLocal: 2,
-    variants: ['main'],
+    variants: ['classic', 'main'],
     hasPractice: false,
     source: 'https://intocambodia.org/content/lout-an-taek-or-jumping-the-trap-game',
   },
@@ -107,22 +112,22 @@ export const CLAPS_SOURCE = 'https://intocambodia.org/content/kuos-tro-loak-or-h
 export async function createSim(cfg: MatchConfig): Promise<Sim> {
   switch (cfg.mode) {
     case 'chol-chhoung':
-      return new CholSim(cfg);
+      return cfg.variant === 'classic' ? new CholClassicSim(cfg) : new CholSim(cfg);
     case 'bos-angkunh': {
       const [{ BosSim }, { loadRapier }] = await Promise.all([import('./bos-angkunh/sim'), import('./bos-angkunh/physics')]);
       return new BosSim(cfg, await loadRapier());
     }
     case 'teanh-proat':
-      return new TeanhSim(cfg);
+      return cfg.variant === 'classic' ? new TeanhClassicSim(cfg) : new TeanhSim(cfg);
     case 'leak-kanseng':
-      return new LeakSim(cfg);
+      return cfg.variant === 'classic' ? new LeakClassicSim(cfg) : new LeakSim(cfg);
     case 'chab-kon-khlaeng':
       return new ChabSim(cfg);
     case 'sdaech-chong':
       return new SdaechSim(cfg);
     case 'kouh-traloak':
-      return new KouhSim(cfg);
+      return cfg.variant === 'race' ? new RaceSim(cfg) : new KouhSim(cfg);
     case 'lort-antaek':
-      return new LortSim(cfg);
+      return cfg.variant === 'classic' ? new LortClassicSim(cfg) : new LortSim(cfg);
   }
 }

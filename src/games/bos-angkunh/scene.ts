@@ -1,43 +1,9 @@
 import * as THREE from 'three';
-import { groundRing } from '@/scene/props';
+import { groundRing, seedGeometry } from '@/scene/props';
 import { Dots, type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, v3 } from '@/scene/view';
 import { RULES as R } from './rules';
 import type { BosSim, BosState } from './sim';
 
-/** A polished angkunh seed: round, flattened, with a slightly raised heart and a pale scar on the rim. */
-function seedGeometry() {
-  const r = R.radius,
-    h = R.thick / 2,
-    pts: THREE.Vector2[] = [];
-  for (let i = 0; i <= 14; i++) {
-    const a = -Math.PI / 2 + (i / 14) * Math.PI,
-      c = Math.cos(a),
-      s = Math.sin(a);
-    pts.push(new THREE.Vector2(r * (0.72 * c ** 0.55 + 0.28 * c), h * Math.sign(s) * Math.abs(s) ** 0.8 * (1.25 - 0.25 * c)));
-  }
-  pts[0].x = pts[14].x = 0.0001;
-  const g = new THREE.LatheGeometry(pts, 44),
-    P = g.attributes.position,
-    col = new Float32Array(P.count * 3);
-  const a = new THREE.Color('#3a130a'),
-    b = new THREE.Color('#8a3c1c'),
-    scar = new THREE.Color('#c99a62'),
-    c = new THREE.Color();
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i),
-      z = P.getZ(i),
-      d = Math.hypot(x, z) / r,
-      ang = Math.atan2(z, x);
-    const wob = 1 + 0.035 * Math.cos(ang * 2 + 0.6) + 0.02 * Math.cos(ang * 3);
-    P.setXYZ(i, x * wob, P.getY(i), z * wob);
-    c.copy(b).lerp(a, Math.min(1, d ** 2 * 0.9 + 0.12 * Math.sin(ang * 5 + d * 9)));
-    if (d > 0.82 && Math.abs(ang) < 0.28) c.lerp(scar, 0.75);
-    c.toArray(col, i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return g;
-}
 /** Results are filmed toward the village, whoever wins. */
 const WIN_YAW = -0.25;
 export const createView: ViewFactory<BosSim> = async (ctx, sim) => {
@@ -47,11 +13,12 @@ export const createView: ViewFactory<BosSim> = async (ctx, sim) => {
   const who = [a0, a1],
     all = [a0, a1, f0, f1];
   all.forEach((a) => root.add(a.group));
-  const X = R.laneX;
+  const classic = sim.classic,
+    X: readonly number[] = classic ? [0, 0] : R.laneX;
   who.forEach((a, i) => a.teleport(X[i] + 0.12, R.throwZ, Math.PI).play('crouchAim', { fade: 0 }));
   f0.teleport(-3.5, -3.2, 0.9).play('idle', { fade: 0 });
   f1.teleport(3.5, -3.3, -0.9).play('idle', { fade: 0 });
-  const geo = seedGeometry(),
+  const geo = seedGeometry(R.radius, R.thick),
     mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
     pool = Array.from({ length: 11 }, () => {
       const m = new THREE.Mesh(geo, mat);
@@ -69,7 +36,7 @@ export const createView: ViewFactory<BosSim> = async (ctx, sim) => {
       root.add(m);
       return m;
     });
-  for (const x of X) {
+  for (const x of new Set(X)) {
     root.add(chalk(x - 0.75, R.throwZ - 0.34, x + 0.75, R.throwZ - 0.34));
   }
   const dots = new Dots(9, 0.016),

@@ -1,0 +1,56 @@
+# What changed in version 2
+
+1 January 2027. Asked for by the owner: easier buttons, a village you can walk in, clearer games, and the upgrade described in `brief-upgrade/`.
+
+## The village
+
+- Pick one of six friends, then walk, run and jump around the village. Keys and mouse on a computer; left thumb to walk, right thumb to look on a phone.
+- Each game has its own circle, sign and friend waiting. Step in and a card asks **Play** or **With a friend**.
+- **All games** opens the full list and can walk you to any of them.
+
+## Easier to press, easier to follow
+
+- Game buttons are larger: at least 76 px on every phone size tested, and the main action is a big round or wide red button.
+- Every game opens with three short steps and its controls. The controlled person has a red ring.
+- Larger scores, prompts and results. Eight new pictures, photographed in the running game, one distinct action each.
+- New settings for game and village sound levels.
+
+## The games
+
+Classic rules are new and are now the default. Version 1 is kept as **Arcade**, with its records.
+
+| Game             | New in Classic                                                           |
+| ---------------- | ------------------------------------------------------------------------ |
+| Chol Chhoung     | High throw, catch, aimed throw back, dodge. First to three               |
+| Bos Angkunh      | One shared V, side seeds first, centre last, go again after a hit        |
+| Teanh Proat      | Three calls and a drum, then pull to the line. Best of three             |
+| Leak Kanseng     | You hide the cloth, and you also sit and notice it                       |
+| Chab Kon Khlaeng | You guard the line, then you are the khlaeng                             |
+| Sdaech Chong     | A point only for a true match; equal turns                               |
+| Kouh Traloak     | Slow seven-place claps, and a separate race on corded shells             |
+| Lort Antaek      | Move around the ring, choose a gap, jump in; then lift the arms yourself |
+
+Sources and doubts for each: [rules-audit.md](rules-audit.md).
+
+## Motion
+
+- The classic throw follows one timed action: read, load, step, release at 465 ms, follow through, recover. The cloth leaves the hand on that step.
+- Catchers open their hands just before the cloth arrives.
+- Ring friends lift linked arms from the shoulders, tire and let them sag. Walkers in Leak Kanseng fake a drop.
+
+## Sound
+
+- Separate channels for interface, game, friends and village, with a limiter. Friends and breeze drop back when a cue matters.
+- New: breeze, birds by day and crickets at night, a dull flop for a missed cloth, earth taps for the race, caller's drum with a wordless answer, and a small open or damped ring for the interface.
+- Every sound is listed in [sound-manifest.json](sound-manifest.json). All are made in code. No voice is used until a fluent speaker approves the words.
+
+## Comparing the two research passes
+
+| Question                       | Our pass                                         | Supplied pass                   | Decision                                          |
+| ------------------------------ | ------------------------------------------------ | ------------------------------- | ------------------------------------------------- |
+| King                           | One, between the sides                           | One impartial listener          | Same                                              |
+| Leak Kanseng                   | Walker must come back round; finder chases       | Same                            | Same                                              |
+| Shells                         | Striking is the game; no source found for a race | Both, citing AKP                | Two separate versions, race marked as unconfirmed |
+| Seeds                          | A fan, six stages (S5)                           | A V, centre last (IntoCambodia) | The V, one flick. Difference stated               |
+| Ring game                      | Who jumps, and how many, is unclear              | Interceptor jumps next          | Used, and marked as the thinnest evidence         |
+| Women's side larger in the tug | Yes                                              | Not mentioned                   | Recorded, sides kept equal                        |

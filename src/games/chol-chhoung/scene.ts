@@ -1,9 +1,11 @@
+import type * as THREE from 'three';
 import type { Actor } from '@/scene/actor';
 import { P } from '@/scene/pose';
 import { Chhoung, groundRing } from '@/scene/props';
 import { Dots, type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, v3 } from '@/scene/view';
 import type { GameEvent } from '../core/types';
 import { RULES as R, launch, trace } from './rules';
+import type { CholClassicSim } from './classic';
 import type { CholSim } from './sim';
 
 /** Lateral shuffle: feet plant, then step, following how far the body has really moved. */
@@ -30,7 +32,7 @@ export function shuffle(a: Actor) {
   };
 }
 
-export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
+export const createView: ViewFactory<CholSim | CholClassicSim> = async (ctx, sim) => {
   const ids = castList(ctx.cfg, 6),
     root = ctx.root;
   const [a0, a1, m0, m1, m2, m3] = await Promise.all(ids.map((id, i) => ctx.actor(id, i < 4)));
@@ -57,6 +59,8 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
     lane = groundRing(0.34, 0.42, '#f3c862', 0.95);
   root.add(dots.mesh, ring, fill, blob, lane);
   const steps = active.map(shuffle),
+    mateSteps = [...mates[0], ...mates[1]].map(shuffle),
+    mz = [0, 0, 0, 0],
     cz = [0, 0],
     prev = { x: 0, y: 1, z: 0 },
     cur = { x: 0, y: 1, z: 0 },
@@ -98,7 +102,10 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
     },
     events(ev: GameEvent[]) {
       for (const e of ev) {
-        if (e.type === 'windup') {
+        if (e.type === 'settle') {
+          mates.forEach((p) => p.forEach((m) => m.play('ready', { fade: 0.4 })));
+          settleAll();
+        } else if (e.type === 'windup') {
           tossed = false;
           active[e.p!].mood = 'focus';
         } else if (e.type === 'launch') {
@@ -172,6 +179,12 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
           8,
         );
       }
+      if (s.mateZ)
+        [...mates[0], ...mates[1]].forEach((m, j) => {
+          mz[j] += (s.mateZ![j] - mz[j]) * damp(24, dt);
+          m.pos.z = R.lanes[j & 1 ? 2 : 0] + mz[j];
+          mateSteps[j](mz[j], dt);
+        });
       if (s.phase === 'intro' && s.pt < 0.1) {
         settleAll();
         mates.forEach((p) => p.forEach((m) => m.idle(0.4)));
@@ -192,7 +205,12 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
         ct.mood = 'focus';
       }
       if (s.phase === 'windup' || s.phase === 'lob') {
-        if (!tossed && s.launchIn <= 0.1) {
+        if (!tossed && s.mateZ) {
+          if (s.launchIn <= 0.465) {
+            tossed = true;
+            th.play('throwFull', { fade: 0.1, restart: true, at: Math.max(0, 0.465 - s.launchIn) });
+          }
+        } else if (!tossed && s.launchIn <= 0.1) {
           tossed = true;
           th.play('toss', { fade: 0.05, restart: true });
         } else if (!tossed) th.play('tossHigh', { fade: 0.25 });
@@ -222,19 +240,22 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
         ball.vel.set(s.ball.vx, s.ball.vy, s.ball.vz);
       }
       // open hands travel to the cloth when it is within reach
-      const reach = s.live && s.phase === 'flight' && ct.current === 'catchReach';
+      const reach = s.live && s.phase === 'flight' && ct.current === 'catchReach',
+        eta = s.ball.vx ? (s.side * (R.court - R.handFront) - s.ball.x) / s.ball.vx : 9,
+        // palms start to open a moment before it arrives, whether or not the catch is called
+        ready = s.live && s.phase === 'flight' && !s.danger && eta > 0 && eta < 0.24;
       for (const [g, sx] of [
         [goalsL, 1],
         [goalsR, -1],
       ] as const) {
-        if (reach) {
+        if (reach || ready) {
           ct.toLocal(ball.pos, tmp);
           tmp.x = Math.max(-0.5, Math.min(0.5, tmp.x)) + sx * 0.1;
           tmp.y = Math.max(0.5, Math.min(1.95, tmp.y)) - 0.05;
           tmp.z = Math.max(0.3, Math.min(0.5, tmp.z)) - 0.06;
           g.pos.lerp(tmp, damp(20, dt));
         }
-        g.weight += ((reach ? 0.85 : 0) - g.weight) * damp(reach ? 16 : 9, dt);
+        g.weight += ((reach ? 0.85 : ready ? 0.4 : 0) - g.weight) * damp(reach ? 16 : 9, dt);
       }
       ct.goals.L = goalsL;
       ct.goals.R = goalsR;
@@ -250,7 +271,7 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
       ball.update(dt, ctx.world.wind);
       const aim = s.phase === 'aim' && s.preview && s.charging && s.aim.power > 0.02;
       if (aim) {
-        const b = launch(s.side, 0, s.aim),
+        const b = launch(s.side, s.from ?? 0, s.aim),
           lx = s.side * R.court,
           r = trace(b, s.wind, (q) => q.y <= R.ballR || (q.x - lx) * s.side >= 0);
         dots.path(r.path, (performance.now() * 0.0012) % 1);
@@ -264,6 +285,7 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
       const warn = s.phase === 'flight' && s.landZ !== null && !sim.isBot(s.catcher);
       lane.visible = warn;
       if (warn) {
+        (lane.material as THREE.MeshBasicMaterial).color.set(s.danger ? '#c83e37' : '#f3c862');
         lane.position.set(s.side * (R.court - R.handFront), 0.014, s.landZ!);
         lane.scale.setScalar(1 + Math.max(0, 0.9 - s.pt) * 0.8);
       }
@@ -272,6 +294,20 @@ export const createView: ViewFactory<CholSim> = async (ctx, sim) => {
       blob.scale.setScalar(1 + ball.pos.y * 0.25);
     },
     shot(portrait): Shot {
+      const q = sim.snapshot();
+      if (q.mateZ) {
+        // stand behind the person holding the controls, so left is left
+        const d = sim.local && sim.hud.turn === 1 ? 1 : -1;
+        return {
+          at: v3(d * (portrait ? 0.9 : 1.3), portrait ? 1.25 : 0.75, 0),
+          yaw: (d * Math.PI) / 2,
+          pitch: portrait ? 0.36 : 0.3,
+          w: portrait ? 4.1 : 6.5,
+          h: portrait ? 5.4 : 4.9,
+          fov: 46,
+          ease: 4,
+        };
+      }
       return portrait
         ? { at: v3(-0.35, 1.0, 0.1), yaw: -1.08, pitch: 0.36, w: 5.9, h: 5.4, fov: 38, ease: 3 }
         : { at: v3(0, 1.0, -0.1), yaw: -0.3, pitch: 0.2, w: 9.9, h: 3.7, fov: 34, ease: 3 };

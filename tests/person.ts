@@ -1,0 +1,149 @@
+/**
+ * A scripted person for the classic games. It only looks at what the screen shows, answers after a human delay,
+ * and misses sometimes. It must stay self-contained: the browser tests send its source into the page.
+ */
+export interface Hands {
+  hold: Record<string, boolean>;
+  tap: string[];
+}
+export function person(m: any, s: any, h: any, mode: string, variant: string, t: number): Hands {
+  const o: Hands = { hold: { left: false, right: false, up: false, down: false, alt: false, act: false }, tap: [] },
+    delay = m.delay ?? 0.28,
+    rnd = () => {
+      m.r = ((m.r ?? 7) * 16807) % 2147483647;
+      return m.r / 2147483647;
+    },
+    /** true once `cond` has been on show for the reaction time */
+    seen = (key: string, cond: boolean, d = delay) => {
+      m.at ??= {};
+      if (!cond) {
+        m.at[key] = null;
+        return false;
+      }
+      m.at[key] ??= t + d * (0.8 + rnd() * 0.5);
+      return t >= m.at[key];
+    },
+    every = (key: string, gap: number) => {
+      m.ev ??= {};
+      if (t < (m.ev[key] ?? 0)) return false;
+      m.ev[key] = t + gap;
+      return true;
+    },
+    toward = (d: number, w: number) => {
+      if (d > w) o.hold.right = true;
+      else if (d < -w) o.hold.left = true;
+    };
+  if (!h.enabled) return o;
+  if (mode === 'chol-chhoung') {
+    // the second side sees the court from the other end
+    const mir = h.turn === 1 ? -1 : 1;
+    if (h.scheme === 'catch') {
+      if (seen('lob', s.phase === 'flight' && s.landZ !== null)) {
+        if (m.lobNo !== s.throwNo) {
+          m.lobNo = s.throwNo;
+          m.off = (rnd() - 0.5) * 0.7;
+        }
+        toward(mir * (s.landZ + m.off - s.catchZ[s.catcher]), 0.1);
+        const eta = (Math.abs(s.side * 3.21 - s.ball.x) - 0.02) / Math.max(1, Math.abs(s.ball.vx));
+        if (eta < 0.13 + (m.jit ?? 0) && m.caught !== s.throwNo) {
+          m.caught = s.throwNo;
+          m.jit = (rnd() - 0.5) * 0.26;
+          o.tap.push('act');
+        }
+      }
+    } else if (h.scheme === 'throw') {
+      const c = s.catcher,
+        target = s.catchZ[c];
+      toward(mir * (target - s.aim.z), 0.12);
+      if (s.pt > 0.9 + rnd() && Math.abs(target - s.aim.z) < 0.25 && every('throw', 1)) o.tap.push('act');
+    } else if (h.scheme === 'dodge' && seen('dodge', s.phase === 'flight' && s.landZ !== null, 0.4)) {
+      const d = s.catchZ[s.catcher] - s.landZ;
+      if (Math.abs(d) < 0.6) toward(d >= 0 ? 1 : -1, 0);
+    }
+  } else if (mode === 'bos-angkunh') {
+    if (s.phase === 'aim') {
+      const up = s.targets.filter((q: any) => !q.down),
+        sides = up.filter((q: any) => Math.abs(q.x) > 0.2),
+        q = (sides.length ? sides : up).sort((a: any, b: any) => Math.abs(b.x) - Math.abs(a.x))[0];
+      if (q) {
+        m.err = m.shot === s.shotId ? m.err : (rnd() - 0.5) * 0.11;
+        m.shot = s.shotId;
+        const want = Math.atan2(q.x + Math.sign(q.x) * 0.02, 1.85 - q.z) + m.err;
+        if (!s.charging) {
+          toward(want - s.yaw, 0.008);
+          if (Math.abs(want - s.yaw) < 0.012 && s.pt > 0.5) o.hold.act = true;
+        } else o.hold.act = s.power < 0.6 + m.err * 3;
+      }
+    }
+  } else if (mode === 'teanh-proat') {
+    const n = Math.floor(s.pulse + 0.06 + (m.jit ?? 0));
+    if (s.phase === 'pull' && n !== m.beat) {
+      m.beat = n;
+      m.jit = (rnd() - 0.5) * 0.5;
+      if (rnd() > 0.06) o.tap.push(s.next);
+    }
+  } else if (mode === 'leak-kanseng') {
+    if (h.scheme === 'sprint') {
+      if (every('foot', 0.19 + rnd() * 0.05)) o.tap.push(s.nextFoot);
+    } else if (h.scheme === 'sit') {
+      if (seen('empty', s.inHand === false && s.phase === 'away', 0.3)) o.tap.push('act');
+    } else {
+      o.hold.alt = s.moods[s.hint] !== 'calm';
+      if (s.eligible && s.travelled > 1.6 && s.moods[s.hint] === 'calm' && s.phase === 'walk' && every('drop', 0.4))
+        o.tap.push('act');
+    }
+  } else if (mode === 'chab-kon-khlaeng') {
+    const q = s.chain[3];
+    let dx: number, dz: number;
+    if (h.scheme === 'hunt') {
+      // run wide round the hen on one side, then cut in
+      const a = Math.atan2(s.hawk.x - s.hen.x, s.hawk.z - s.hen.z),
+        b = Math.atan2(q.x - s.hen.x, q.z - s.hen.z),
+        d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      if (every('side', 2.4)) m.side = rnd() < 0.5 ? -1 : 1;
+      const k = Math.abs(d) < 0.9 ? d : m.side * 1.0,
+        r = Math.abs(d) < 0.9 ? 1.4 : 2.1;
+      dx = s.hen.x + Math.sin(a + k) * r - s.hawk.x;
+      dz = s.hen.z + Math.cos(a + k) * r - s.hawk.z;
+      if (Math.abs(d) < 0.8 || Math.hypot(q.x - s.hawk.x, q.z - s.hawk.z) < 1.5) {
+        dx = q.x - s.hawk.x;
+        dz = q.z - s.hawk.z;
+        if (every('dash', 0.6)) o.tap.push('act');
+      }
+    } else {
+      dx = (s.hawk.x + q.x) / 2 - s.hen.x;
+      dz = (s.hawk.z + q.z) / 2 - s.hen.z;
+      if (seen('rush', s.hawkPhase === 'dash', 0.26) && every('block', 0.6)) o.tap.push('act');
+    }
+    if (Math.abs(dx) > 0.15) o.hold[dx > 0 ? 'right' : 'left'] = true;
+    if (Math.abs(dz) > 0.15) o.hold[dz > 0 ? 'down' : 'up'] = true;
+  } else if (mode === 'kouh-traloak') {
+    if (variant === 'race') {
+      const bal = h.meters[0]?.v ?? 1;
+      if (every('step', (bal < 0.45 ? 0.5 : 0.33) + rnd() * 0.06)) o.tap.push(s.me.lastLane === 0 ? 'right' : 'left');
+    } else {
+      const n = s.chart.notes.find((x: any) => !s.judged.has(x.id));
+      if (n && n.id !== m.note && s.time > n.t - 0.01 + (m.jit ?? 0)) {
+        m.note = n.id;
+        m.jit = (rnd() - 0.5) * 0.24;
+        o.tap.push('act');
+      }
+    }
+  } else if (mode === 'lort-antaek') {
+    if (h.scheme === 'guard') {
+      if (seen('leap', s.phase === 'crouch' || s.phase === 'air', 0.25)) o.tap.push('act');
+    } else if (s.phase === 'roam') {
+      const g = (Math.round((s.a / (Math.PI * 2)) * 8 - 0.5) + 16) % 8;
+      const low = s.arms[g] < 0.5;
+      if (m.gap === g && m.was && low) m.read = rnd() < (s.tired[g] > 0 ? 0.8 : 0.6);
+      if (m.gap !== g) m.read = false;
+      m.gap = g;
+      m.was = !low;
+      if (seen('tired', !!m.read && low, 0.22)) {
+        m.read = false;
+        o.tap.push('act');
+      }
+    }
+  }
+  return o;
+}

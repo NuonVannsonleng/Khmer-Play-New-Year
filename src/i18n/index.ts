@@ -20,8 +20,9 @@ export const PREFIX = {
   'kouh-traloak': 'kouh',
   'lort-antaek': 'lort',
 } as const satisfies Record<GameModeId, string>;
-type Suffix = 'name' | 'card' | 'goal' | 'keys' | 'touch' | 'scoring' | 'people' | 'arcade' | 'src';
+type Suffix = 'name' | 'card' | 'scoring' | 'people' | 'arcade' | 'classic' | 'src';
+/** The two shell-striking versions have their own sources, separate from the race on shells. */
 export const modeKey = (m: GameModeId, s: Suffix, v: VariantId = 'main'): CopyKey =>
-  (v === 'claps' && ['goal', 'keys', 'touch', 'people', 'arcade', 'src'].includes(s)
+  (m === 'kouh-traloak' && (v === 'claps' || v === 'classic') && ['people', 'arcade', 'src'].includes(s)
     ? `claps.${s}`
     : `${PREFIX[m]}.${s}`) as CopyKey;

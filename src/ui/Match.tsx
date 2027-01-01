@@ -30,11 +30,11 @@ function Seat({ p, i, hud, many }: { p: Player; i: number; hud: Hud; many: boole
       <Face id={p.avatar} size={many || small ? 32 : 42} />
       <span className="min-w-0">
         <span
-          className={`block truncate text-[13px] leading-snug font-medium ${many ? 'max-w-16' : 'max-w-[76px] max-sm:text-xs sm:max-w-40'}`}
+          className={`block truncate text-[15px] leading-snug font-medium ${many ? 'max-w-16' : 'max-w-[76px] max-sm:text-xs sm:max-w-40'}`}
         >
           {p.displayName}
         </span>
-        <span key={score} className="flip block text-xl leading-none font-bold tabular-nums">
+        <span key={score} className="flip block text-[28px] leading-none font-bold tabular-nums max-sm:text-2xl">
           {score}
         </span>
       </span>
@@ -68,7 +68,7 @@ function Top({ hud }: { hud: Hud }) {
     sound = usePrefs((s) => s.sound);
   const info = (
     <div className="hud-card flex flex-col items-center px-3 py-1 text-center max-sm:px-2">
-      <span className="text-[13px] leading-snug font-medium whitespace-nowrap max-sm:text-xs">
+      <span className="text-sm leading-snug font-semibold whitespace-nowrap max-sm:text-[13px]">
         {hud.practice ? t('hud.practice') : hud.rounds > 1 ? t(hud.roundUnit, { n: hud.round, t: hud.rounds }) : t('match.time')}
       </span>
       {hud.time !== null && (
@@ -194,16 +194,20 @@ function Play({ hud }: { hud: Hud }) {
     <div className="pointer-events-none absolute inset-0 z-20 flex flex-col [&_button]:pointer-events-auto [&_[data-stick]]:pointer-events-auto [&_input]:pointer-events-auto">
       <Top hud={hud} />
       <div className="mt-2 flex flex-col items-center gap-1.5 px-3 text-center">
-        {hud.caption && <p className="hud-card max-w-md px-4 py-1.5 font-semibold">{say(t, hud.caption, cfg.players)}</p>}
+        {hud.caption && (
+          <p className="hud-card max-w-lg px-5 py-2 text-lg leading-snug font-semibold max-sm:text-base">
+            {say(t, hud.caption, cfg.players)}
+          </p>
+        )}
         {hud.target && (
           <p className="hud-card px-3 py-0.5 text-[13px]">
             {t('hud.beat')}: <b className="tabular-nums">{num(hud.target.score)}</b>
           </p>
         )}
         {T && (
-          <p key={T.id} className={`pop rounded-xl px-4 py-1.5 text-lg font-bold ${TONE[T.tone]}`}>
-            {say(t, T, cfg.players)}
-          </p>
+          <div key={T.id} className="gone">
+            <p className={`pop rounded-2xl px-5 py-2 text-xl font-bold ${TONE[T.tone]}`}>{say(t, T, cfg.players)}</p>
+          </div>
         )}
       </div>
       {status === 'countdown' && (

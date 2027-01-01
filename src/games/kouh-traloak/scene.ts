@@ -1,39 +1,13 @@
 import * as THREE from 'three';
 import type { Actor } from '@/scene/actor';
 import { CLAPS } from '@/scene/clips';
+import { shellGeo } from '@/scene/props';
 import { P, lerpPose, makePose, type Pose } from '@/scene/pose';
 import { type GameView, type Shot, type ViewFactory, castList, chalk, damp, v3 } from '@/scene/view';
 import { RULES as R } from './rules';
+import type { RaceSim } from './race';
 import type { KouhSim, Track } from './sim';
 
-/** Half a coconut shell, dome up (to stand on) or cupped in a palm. */
-function shellGeo(r: number) {
-  const pts: THREE.Vector2[] = [];
-  for (let i = 0; i <= 12; i++) {
-    const a = (i / 12) * 1.5;
-    pts.push(new THREE.Vector2(Math.sin(a) * r * 1.02 + 1e-4, Math.cos(a) * r * 0.94));
-  }
-  for (let i = 12; i >= 0; i--) {
-    const a = (i / 12) * 1.46;
-    pts.push(new THREE.Vector2(Math.sin(a) * r * 0.9 + 1e-4, Math.cos(a) * r * 0.8));
-  }
-  const g = new THREE.LatheGeometry(pts, 30),
-    N = g.attributes.position,
-    col = new Float32Array(N.count * 3),
-    a = new THREE.Color('#5b3219'),
-    b = new THREE.Color('#94623a'),
-    w = new THREE.Color('#efe2c9'),
-    c = new THREE.Color();
-  for (let i = 0; i < N.count; i++) {
-    const inner = Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) < r * 0.91,
-      n = Math.sin(Math.atan2(N.getZ(i), N.getX(i)) * 23 + N.getY(i) * 90) * 0.5 + 0.5;
-    c.copy(a).lerp(b, n * 0.6);
-    if (inner) c.copy(w);
-    c.toArray(col, i * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return g;
-}
 const CORD = 7;
 interface Racer {
   a: Actor;
@@ -49,8 +23,9 @@ interface Racer {
   steps: number;
   goals: { L: { pos: THREE.Vector3; weight: number }; R: { pos: THREE.Vector3; weight: number } };
 }
-export const createView: ViewFactory<KouhSim> = async (ctx, sim) => (sim.claps ? clapView(ctx, sim) : raceView(ctx, sim));
-const raceView: ViewFactory<KouhSim> = async (ctx, sim) => {
+export const createView: ViewFactory<KouhSim | RaceSim> = async (ctx, sim) =>
+  sim.claps ? clapView(ctx, sim as KouhSim) : raceView(ctx, sim);
+const raceView: ViewFactory<KouhSim | RaceSim> = async (ctx, sim) => {
   const root = ctx.root,
     ids = castList(ctx.cfg, 2),
     acts = await Promise.all(ids.map((id) => ctx.actor(id, true))),

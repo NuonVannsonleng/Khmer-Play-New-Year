@@ -10,12 +10,16 @@ export function Dialog({
   children,
   kind = 'drawer',
   clear = false,
+  wide = false,
+  side,
 }: {
   title: string;
   onClose(): void;
   children: ReactNode;
   kind?: 'drawer' | 'sheet';
   clear?: boolean;
+  wide?: boolean;
+  /** extra control beside the close button */ side?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
     close = useRef(onClose),
@@ -41,7 +45,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={`${kind} ${clear ? 'clear' : ''}`}
+      className={`${kind} ${clear ? 'clear' : ''} ${wide ? 'wide' : ''}`}
       aria-labelledby="dlg-title"
       onPointerDown={(e) => {
         if (e.target === ref.current && !clear) {
@@ -51,12 +55,15 @@ export function Dialog({
       }}
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-page px-5 py-2">
-        <h2 id="dlg-title" className="text-lg font-semibold">
+        <h2 id="dlg-title" className="text-xl font-bold">
           {title}
         </h2>
-        <button className="icon-btn -mr-2" aria-label={t('nav.close')} onClick={onClose}>
-          <Icon n="close" />
-        </button>
+        <span className="-mr-2 flex items-center gap-1">
+          {side}
+          <button className="icon-btn" data-back aria-label={t('nav.close')} onClick={onClose}>
+            <Icon n="close" size={28} />
+          </button>
+        </span>
       </div>
       <div className="px-5 pt-4 pb-8">{children}</div>
     </dialog>
@@ -89,7 +96,7 @@ export function Segments<V extends string>({
               checked={value === o.v}
               onChange={() => onChange(o.v)}
             />
-            <span className="flex min-h-11 items-center rounded-xl border border-line bg-panel px-4 py-1 peer-checked:border-struct peer-checked:bg-struct peer-checked:text-page peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-struct">
+            <span className="flex min-h-13 items-center rounded-xl border-2 border-line bg-panel px-4 py-1 font-medium peer-checked:border-struct peer-checked:bg-struct peer-checked:text-page peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-struct">
               {o.label}
             </span>
           </label>

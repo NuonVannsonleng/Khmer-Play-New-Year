@@ -8,6 +8,7 @@ import {
   RULES as R,
   botPlays,
   clapChart,
+  classicChart,
   gradeOf,
   multiplier,
   raceChart,
@@ -77,7 +78,10 @@ export class KouhSim extends BaseSim<KouhState> {
     return this.s;
   }
   get claps() {
-    return this.cfg.variant === 'claps';
+    return this.cfg.variant === 'claps' || this.classic;
+  }
+  get classic() {
+    return this.cfg.variant === 'classic';
   }
   protected init() {
     this.finals = [];
@@ -87,7 +91,11 @@ export class KouhSim extends BaseSim<KouhState> {
     this.begin(0);
   }
   private begin(p: number) {
-    const chart = this.claps ? clapChart(this.cfg.difficulty) : raceChart(this.cfg.seed, this.cfg.difficulty);
+    const chart = this.classic
+      ? classicChart(this.cfg.difficulty)
+      : this.claps
+        ? clapChart(this.cfg.difficulty)
+        : raceChart(this.cfg.seed, this.cfg.difficulty);
     this.rival =
       p === 0 ? (this.cfg.players[1] && this.isBot(1) ? botPlays(this.cfg.seed, this.cfg.difficulty, chart) : []) : this.log;
     this.auto = this.isBot(p) ? botPlays(this.cfg.seed + 5, 'hard', chart) : [];
@@ -163,7 +171,8 @@ export class KouhSim extends BaseSim<KouhState> {
     this.tally(s.me, n, g, at);
     if (!n.practice) {
       const pts = this.pay(s.me, g);
-      if (pts) this.hud.scores = this.hud.scores.map((v, i) => (i === s.player ? v + pts : v));
+      if (this.classic) this.accuracy();
+      else if (pts) this.hud.scores = this.hud.scores.map((v, i) => (i === s.player ? v + pts : v));
       this.say(
         g === 'perfect' ? 'kouh.perfect' : g === 'good' ? (s.lastErr < 0 ? 'kouh.goodEarly' : 'kouh.goodLate') : 'kouh.miss',
       );
@@ -177,6 +186,7 @@ export class KouhSim extends BaseSim<KouhState> {
     if (
       g !== 'miss' &&
       !n.practice &&
+      !this.classic &&
       s.me.streak > 0 &&
       s.me.streak % R.multEvery === 0 &&
       s.me.streak <= R.multEvery * (R.multMax - 1)
@@ -184,6 +194,11 @@ export class KouhSim extends BaseSim<KouhState> {
       this.toast('kouh.mult', 'great', { x: multiplier(s.me.streak) });
       this.emit('mult', { v: multiplier(s.me.streak) });
     }
+  }
+  private accuracy() {
+    const s = this.s,
+      pc = (t: Track) => Math.round(acc(t) * 100);
+    this.hud.scores = this.hud.scores.map((v, i) => (i === s.player ? pc(s.me) : i === 1 && !this.local ? pc(s.rival) : v));
   }
   private tally(T: Track, n: Note, g: Grade, at: number) {
     T.lastT = at;
@@ -229,7 +244,8 @@ export class KouhSim extends BaseSim<KouhState> {
       this.tally(s.rival, n, p.grade, s.time);
       if (!n.practice) {
         const pts = this.pay(s.rival, p.grade);
-        if (pts && this.isBot(1) && s.player === 0) this.hud.scores = [this.hud.scores[0], this.hud.scores[1] + pts];
+        if (this.classic) this.accuracy();
+        else if (pts && this.isBot(1) && s.player === 0) this.hud.scores = [this.hud.scores[0], this.hud.scores[1] + pts];
       }
       if (p.grade !== 'miss') this.emit('rivalKnock', { i: n.lane });
     }
@@ -237,15 +253,17 @@ export class KouhSim extends BaseSim<KouhState> {
     s.nextPos = nx?.pos ?? 0;
     this.hud.practice = !!nx?.practice;
     this.hud.time = Math.max(0, s.chart.end - s.time);
-    this.hud.meters = [
-      {
-        k: 'kouh.streak',
-        v: multiplier(s.me.streak) >= R.multMax ? 1 : (s.me.streak % R.multEvery) / R.multEvery,
-        tone: 'great',
-      },
-    ];
-    this.hud.extra = { mult: multiplier(s.me.streak), acc: Math.round(acc(s.me) * 100) };
-    if (s.rivalIndex !== null && this.local) this.hud.target = { who: s.rivalIndex, score: s.rival.score, live: true };
+    if (!this.classic)
+      this.hud.meters = [
+        {
+          k: 'kouh.streak',
+          v: multiplier(s.me.streak) >= R.multMax ? 1 : (s.me.streak % R.multEvery) / R.multEvery,
+          tone: 'great',
+        },
+      ];
+    if (!this.classic) this.hud.extra = { mult: multiplier(s.me.streak), acc: Math.round(acc(s.me) * 100) };
+    if (s.rivalIndex !== null && this.local)
+      this.hud.target = { who: s.rivalIndex, score: this.classic ? Math.round(acc(s.rival) * 100) : s.rival.score, live: true };
     if (s.time >= s.chart.end) {
       s.over = true;
       this.hud.enabled = false;
@@ -275,7 +293,7 @@ export class KouhSim extends BaseSim<KouhState> {
               ? 'kouh.tipLate'
               : 'kouh.tipStreak';
     this.finish({
-      scores: f.map((x) => x.score),
+      scores: f.map((x) => (this.classic ? Math.round(acc(x) * 100) : x.score)),
       stats: f.map((x) => ({
         accuracy: Math.round(acc(x) * 100),
         perfect: x.perfect,
@@ -283,11 +301,11 @@ export class KouhSim extends BaseSim<KouhState> {
         miss: x.miss,
         streak: x.best,
       })),
-      statKey: 'kouh.stat',
-      unit: 'unit.points',
-      record: f.map((x) => x.score),
+      statKey: this.classic ? 'kouh.c.stat' : 'kouh.stat',
+      unit: this.classic ? 'unit.percent' : 'unit.points',
+      record: f.map((x) => (this.classic ? Math.round(acc(x) * 100) : x.score)),
       tip,
-      rank: (x, y) => f[y].score - f[x].score || acc(f[y]) - acc(f[x]),
+      rank: (x, y) => (this.classic ? 0 : f[y].score - f[x].score) || acc(f[y]) - acc(f[x]),
     });
   }
 }

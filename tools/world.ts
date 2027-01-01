@@ -1161,6 +1161,258 @@ function bush(Q: () => number, r: number, flower: Rgb | null): Mesh {
   return m;
 }
 
+/** Casts rays at the given meshes and a ground plane. Returns how hidden a point is, 0 to 1. */
+function occluder(meshes: Mesh[]) {
+  const occ = emptyMesh();
+  for (const g of meshes) append(occ, { ...emptyMesh(), pos: g.pos, nor: g.nor, idx: g.idx });
+  const gp = occ.pos.length / 3;
+  for (const [x, z] of [
+    [-40, -40],
+    [40, -40],
+    [40, 40],
+    [-40, 40],
+  ])
+    occ.pos.push(x, 0, z);
+  occ.idx.push(gp, gp + 2, gp + 1, gp, gp + 3, gp + 2);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(occ.pos), 3));
+  geo.setIndex(occ.idx);
+  const bvh = new MeshBVH(geo);
+  const ray = new THREE.Ray(),
+    N = 20,
+    dirs: V3[] = Array.from({ length: N }, (_, i) => {
+      const y = Math.sqrt(1 - (i + 0.5) / N),
+        a = i * 2.39996,
+        r = Math.sqrt(1 - y * y);
+      return [Math.cos(a) * r, y, Math.sin(a) * r];
+    });
+  return (p: V3, n: V3, far2: number) => {
+    const u = norm(cross(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], n)),
+      v = cross(n, u);
+    let s = 0;
+    ray.origin.set(p[0] + n[0] * 0.02, p[1] + n[1] * 0.02, p[2] + n[2] * 0.02);
+    for (const d of dirs) {
+      ray.direction.set(
+        u[0] * d[0] + n[0] * d[1] + v[0] * d[2],
+        u[1] * d[0] + n[1] * d[1] + v[1] * d[2],
+        u[2] * d[0] + n[2] * d[1] + v[2] * d[2],
+      );
+      const h2 = bvh.raycastFirst(ray, THREE.DoubleSide, 0, far2);
+      if (h2) s += 1 - (h2.distance / far2) * 0.7;
+    }
+    return s / N;
+  };
+}
+function shade(meshes: Mesh[], occlusion: ReturnType<typeof occluder>) {
+  for (const g of meshes)
+    for (let i = 0; i < g.pos.length / 3; i++) {
+      const o = occlusion(
+          [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]],
+          [g.nor[i * 3], g.nor[i * 3 + 1], g.nor[i * 3 + 2]],
+          2.2,
+        ),
+        k = 1 - 0.72 * Math.min(1, o * 1.15);
+      g.col[i * 4] *= mix(k, 1, 0.1);
+      g.col[i * 4 + 1] *= k;
+      g.col[i * 4 + 2] *= mix(k, 0.92, 0.04);
+    }
+}
+/** Leaf clusters around a tree's canopy, as [x, y, z, yaw, scale, shade]. */
+function leafClusters(canopy: Canopy[], X: Xf, seed: number, Q: () => number): number[] {
+  const out: number[] = [];
+  for (const c of canopy) {
+    const n = Math.round(30 * c.r * c.r + 12);
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (2 * (i + 0.5)) / n,
+        a = i * 2.39996,
+        rad = Math.sqrt(1 - y * y),
+        k = 0.62 + Q() * 0.42,
+        d: V3 = [Math.cos(a) * rad, y, Math.sin(a) * rad],
+        p = X(add(c.p, mul([d[0], d[1] * 0.72, d[2]], c.r * k)));
+      const shd = mix(0.55, 1.12, smooth(-0.9, 0.9, d[1] * 0.7 + (k - 0.8))) * (0.9 + Q() * 0.2);
+      out.push(
+        ...p.map((v) => +v.toFixed(2)),
+        +(Math.atan2(d[0], d[2]) + seed + Q()).toFixed(2),
+        +(0.75 + Q() * 0.5).toFixed(2),
+        +shd.toFixed(2),
+      );
+    }
+  }
+  return out;
+}
+/**
+ * The half of the village behind the match cameras: a second house, shade trees, the fence and the festival gate.
+ * It is its own model because a match never shows it; only the walk around the village does.
+ */
+async function front() {
+  const near = emptyMesh(),
+    leaves = emptyMesh(),
+    lantern = emptyMesh(),
+    Q = rng(404),
+    HX = xf([9.7, 0, 10.6], -2.42),
+    h = house();
+  append(near, place(h.m, HX));
+  for (const l of h.lantern)
+    append(
+      lantern,
+      place(starLantern(0.3), (p) => HX(add(p, l))),
+    );
+  const post = (x: number, z: number, h2: number, r = 0.045) =>
+    append(
+      near,
+      tube(
+        [
+          [x, 0, z],
+          [x + rr(-0.03, 0.03), h2, z + rr(-0.03, 0.03)],
+        ],
+        r,
+        r * 0.9,
+        jit(bamboo),
+        0.85,
+        3,
+        6,
+      ),
+    );
+  const fence = (a: [number, number], b: [number, number]) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]),
+      n = Math.round(L / 0.95);
+    for (let i = 0; i <= n; i++) post(mix(a[0], b[0], i / n), mix(a[1], b[1], i / n), 0.95 + R() * 0.1);
+    for (const y of [0.42, 0.78])
+      append(
+        near,
+        tube(
+          [
+            [a[0], y, a[1]],
+            [(a[0] + b[0]) / 2, y + 0.03, (a[1] + b[1]) / 2],
+            [b[0], y, b[1]],
+          ],
+          0.03,
+          0.028,
+          jit(bamboo),
+          0.85,
+          8,
+          6,
+        ),
+      );
+  };
+  fence([-13.2, 14.6], [-1.75, 14.6]);
+  fence([1.75, 14.6], [13.2, 14.6]);
+  fence([-13.2, 1.9], [-13.2, 14.6]);
+  fence([13.2, 3.1], [13.2, 14.6]);
+  fence([-14.1, -10], [-14.1, -1]);
+  fence([13.0, -10], [13.0, 0.3]);
+  fence([-14.1, -10], [-7.5, -10]);
+  fence([7.8, -10], [13.0, -10]);
+  // the closed end of the lane, and the festival gate
+  fence([-1.9, -10], [0.9, -10]);
+  for (const s of [-1, 1]) {
+    for (const d of [0, 0.34]) post(s * (1.75 + d), 14.6, 3.5 - d * 0.5, 0.075);
+    for (const y of [0.7, 1.5, 2.3])
+      append(near, beam([s * 1.72, y, 14.6], [s * 2.12, y + 0.1, 14.6], 0.05, 0.05, jit(bamboo), 0.85));
+    append(
+      near,
+      tube(
+        [
+          [s * 2.25, 2.75, 14.6],
+          [s * 1.2, 3.5, 14.6],
+          [0, 3.85, 14.6],
+        ],
+        0.07,
+        0.06,
+        jit(bamboo),
+        0.85,
+        10,
+        7,
+      ),
+    );
+    append(
+      lantern,
+      place(starLantern(0.24), (p) => add(p, [s * 1.1, 2.95, 14.6])),
+    );
+  }
+  append(near, beam([-1.95, 3.1, 14.6], [1.95, 3.1, 14.6], 0.1, 0.1, jit(bamboo), 0.85));
+  append(
+    lantern,
+    place(starLantern(0.36), (p) => add(p, [0, 3.3, 14.62])),
+  );
+  for (const y of [0.35, 0.72, 1.05]) append(near, beam([-1.72, y, 14.55], [1.72, y, 14.55], 0.06, 0.06, jit(bamboo), 0.85));
+  for (let x = -1.5; x <= 1.5; x += 0.5)
+    append(near, beam([x, 0.12, 14.5], [x, 1.15, 14.5], 0.05, 0.04, jit(bamboo), 0.85, [0, 0, 1]));
+  for (const [x, z, s, c] of [
+    [5.2, 12.9, 0.9, '#9a5f38'],
+    [5.9, 13.3, 0.7, '#84502f'],
+    [-12.4, 4.6, 0.95, '#a66c42'],
+    [-12.5, 5.5, 0.7, '#84502f'],
+  ] as const)
+    append(near, place(jar(s, hex(c)), xf([x, 0, z])));
+  for (const [x, z, yaw] of [
+    [-9.2, 12.6, 0.35],
+    [-11.9, 9.2, 1.45],
+    [4.0, 13.5, 0],
+  ] as const) {
+    const B = xf([x, 0, z], yaw);
+    for (const dz of [-0.13, 0.02, 0.17])
+      append(near, place(beam([-1.3, 0.44, dz], [1.3, 0.44, dz], 0.135, 0.05, jit(woodL, 0.14)), B));
+    for (const lx of [-1.05, 1.05])
+      append(near, place(beam([lx, 0, 0.02], [lx, 0.42, 0.02], 0.34, 0.08, woodD, 0.92, [1, 0, 0]), B));
+  }
+  const clusters: number[] = [];
+  for (const t of [
+    { at: [-10.8, 0, 11.6] as V3, s: 1.3, seed: 53 },
+    { at: [-4.6, 0, 17.4] as V3, s: 1.15, seed: 61 },
+    { at: [14.9, 0, 6.2] as V3, s: 1.2, seed: 71 },
+    { at: [5.6, 0, 17.2] as V3, s: 1.05, seed: 83 },
+  ]) {
+    const g = mangoTree(t.seed, t.s),
+      X = xf(t.at, t.seed);
+    append(near, place(g.m, X));
+    clusters.push(...leafClusters(g.canopy, X, t.seed, Q));
+  }
+  for (const [x, z, s, sd] of [
+    [12.2, 5.2, 1.05, 21],
+    [-12.3, 13.4, 1.15, 25],
+    [3.2, 15.9, 1.0, 29],
+    [-15.2, 5.8, 1.2, 33],
+  ] as const)
+    append(leaves, place(banana(sd, s), xf([x, 0, z], sd)));
+  for (const [x, z, hh, sd] of [
+    [-8.6, 21, 7.2, 12],
+    [1.4, 25, 7.6, 14],
+    [10.8, 20.5, 6.8, 16],
+    [-19, 9, 7.1, 18],
+    [20, 2, 7.4, 20],
+    [-21, -5, 6.9, 22],
+    [19, -9, 7.3, 24],
+  ] as const)
+    append(leaves, place(sugarPalm(hh, sd), xf([x, 0, z], sd)));
+  const fl = [hex('#df6f93'), hex('#f0c33c'), hex('#f4f0e6')];
+  for (const [x, z, r, f] of [
+    [-2.6, 14.0, 0.5, 1],
+    [2.6, 14.0, 0.5, 1],
+    [-6.6, 14.1, 0.55, 2],
+    [-3.9, 14.2, 0.38, 0],
+    [-12.6, 7.3, 0.55, 1],
+    [-12.7, 2.6, 0.6, 3],
+    [12.5, 4.0, 0.5, 2],
+    [12.6, 7.0, 0.45, 1],
+    [6.9, 14.0, 0.5, 3],
+    [-8.1, 14.1, 0.42, 1],
+    [-13.5, -5.2, 0.6, 1],
+    [12.4, -5.9, 0.5, 2],
+  ] as const)
+    append(leaves, place(bush(Q, r, f ? fl[f - 1] : null), xf([x, 0, z], x)));
+  shade([near], occluder([near, leaves]));
+  await writeGlb('public/models/village.glb', [
+    { name: 'near', mesh: near, mat: { name: 'near' } },
+    { name: 'leaves', mesh: leaves, mat: { name: 'leaves', doubleSided: true, rough: 0.7 } },
+    { name: 'lantern', mesh: lantern, mat: { name: 'lantern', doubleSided: true } },
+  ]);
+  writeFileSync('public/models/village-foliage.json', JSON.stringify({ stride: 6, clusters }));
+  console.log(
+    `village: near ${Math.round(near.idx.length / 3)} leaves ${Math.round(leaves.idx.length / 3)} tris, ${clusters.length / 6} leaf clusters, ${(statSync('public/models/village.glb').size / 1024).toFixed(0)} KB`,
+  );
+}
+
 async function main() {
   await MeshoptSimplifier.ready;
   mkdirSync('public/models', { recursive: true });
@@ -1382,24 +1634,7 @@ async function main() {
     const g = mangoTree(t.seed, t.s),
       X = xf(t.at, t.seed);
     append(near, place(g.m, X));
-    for (const c of g.canopy) {
-      const n = Math.round(30 * c.r * c.r + 12);
-      for (let i = 0; i < n; i++) {
-        const y = 1 - (2 * (i + 0.5)) / n,
-          a = i * 2.39996,
-          rad = Math.sqrt(1 - y * y),
-          k = 0.62 + Q() * 0.42,
-          d: V3 = [Math.cos(a) * rad, y, Math.sin(a) * rad],
-          p = X(add(c.p, mul([d[0], d[1] * 0.72, d[2]], c.r * k)));
-        const shade = mix(0.55, 1.12, smooth(-0.9, 0.9, d[1] * 0.7 + (k - 0.8))) * (0.9 + Q() * 0.2);
-        clusters.push(
-          ...p.map((v) => +v.toFixed(2)),
-          +(Math.atan2(d[0], d[2]) + t.seed + Q()).toFixed(2),
-          +(0.75 + Q() * 0.5).toFixed(2),
-          +shade.toFixed(2),
-        );
-      }
-    }
+    clusters.push(...leafClusters(g.canopy, X, t.seed, Q));
   }
   for (const [x, z, s, sd] of [
     [-7.0, -1.3 - 8.1, 0, 0],
@@ -1453,57 +1688,8 @@ async function main() {
   }
 
   // ---- occlusion bake: every near vertex looks at the near scene plus a proxy for the canopies
-  const occ = emptyMesh();
-  for (const g of [near, cloth, leaves]) append(occ, { ...emptyMesh(), pos: g.pos, nor: g.nor, idx: g.idx });
-  const gp = occ.pos.length / 3;
-  for (const [x, z] of [
-    [-40, -40],
-    [40, -40],
-    [40, 40],
-    [-40, 40],
-  ])
-    occ.pos.push(x, 0, z);
-  occ.idx.push(gp, gp + 2, gp + 1, gp, gp + 3, gp + 2);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(occ.pos), 3));
-  geo.setIndex(occ.idx);
-  const bvh = new MeshBVH(geo);
-  const ray = new THREE.Ray(),
-    N = 20,
-    dirs: V3[] = Array.from({ length: N }, (_, i) => {
-      const y = Math.sqrt(1 - (i + 0.5) / N),
-        a = i * 2.39996,
-        r = Math.sqrt(1 - y * y);
-      return [Math.cos(a) * r, y, Math.sin(a) * r];
-    });
-  const occlusion = (p: V3, n: V3, far2: number) => {
-    const u = norm(cross(Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], n)),
-      v = cross(n, u);
-    let s = 0;
-    ray.origin.set(p[0] + n[0] * 0.02, p[1] + n[1] * 0.02, p[2] + n[2] * 0.02);
-    for (const d of dirs) {
-      ray.direction.set(
-        u[0] * d[0] + n[0] * d[1] + v[0] * d[2],
-        u[1] * d[0] + n[1] * d[1] + v[1] * d[2],
-        u[2] * d[0] + n[2] * d[1] + v[2] * d[2],
-      );
-      const h2 = bvh.raycastFirst(ray, THREE.DoubleSide, 0, far2);
-      if (h2) s += 1 - (h2.distance / far2) * 0.7;
-    }
-    return s / N;
-  };
-  for (const g of [near, cloth])
-    for (let i = 0; i < g.pos.length / 3; i++) {
-      const o = occlusion(
-          [g.pos[i * 3], g.pos[i * 3 + 1], g.pos[i * 3 + 2]],
-          [g.nor[i * 3], g.nor[i * 3 + 1], g.nor[i * 3 + 2]],
-          2.2,
-        ),
-        k = 1 - 0.72 * Math.min(1, o * 1.15);
-      g.col[i * 4] *= mix(k, 1, 0.1);
-      g.col[i * 4 + 1] *= k;
-      g.col[i * 4 + 2] *= mix(k, 0.92, 0.04);
-    }
+  const occlusion = occluder([near, cloth, leaves]);
+  shade([near, cloth], occlusion);
   const S = 192,
     ext = 15,
     px = Buffer.alloc(S * S);
@@ -1528,5 +1714,6 @@ async function main() {
   console.log(
     `courtyard: near ${Math.round(near.idx.length / 3)} leaves ${Math.round(leaves.idx.length / 3)} far ${Math.round(far.idx.length / 3)} tris, ${clusters.length / 6} leaf clusters, ${(statSync('public/models/courtyard.glb').size / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
   );
+  await front();
 }
 void main();

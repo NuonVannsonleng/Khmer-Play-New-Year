@@ -150,8 +150,9 @@ export class SdaechSim extends BaseSim<SdaechState> {
     s.match = s.secret === s.stepped;
     const w = s.match ? s.predictor : s.chooser;
     this.stats[w][s.match ? 'matches' : 'dodges']++;
-    this.award(`round${s.round}`, w, 1);
-    this.toast(s.match ? 'sdaech.match' : 'sdaech.noMatch', 'great', { p: w });
+    const plain = this.cfg.variant === 'classic' && !s.match;
+    this.award(`round${s.round}`, w, plain ? 0 : 1);
+    this.toast(plain ? 'sdaech.c.miss' : s.match ? 'sdaech.match' : 'sdaech.noMatch', plain ? 'info' : 'great', { p: w });
     this.emit(s.match ? 'match' : 'nomatch', { p: w, i: s.secret });
     this.emit('roundEnd', { i: s.round });
   }
@@ -356,7 +357,13 @@ export class SdaechSim extends BaseSim<SdaechState> {
     this.finish({
       scores: sc,
       stats: this.stats,
-      statKey: this.party ? 'sdaech.statParty' : this.echo ? 'sdaech.statEcho' : 'sdaech.stat',
+      statKey: this.party
+        ? 'sdaech.statParty'
+        : this.echo
+          ? 'sdaech.statEcho'
+          : this.cfg.variant === 'classic'
+            ? 'sdaech.c.stat'
+            : 'sdaech.stat',
       unit: 'unit.points',
       record: [...sc],
       tip: this.party ? 'sdaech.tipParty' : this.echo ? 'sdaech.tipEcho' : 'sdaech.tip',

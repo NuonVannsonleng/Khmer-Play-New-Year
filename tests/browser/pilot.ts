@@ -1,6 +1,8 @@
 import type { Page } from 'playwright-core';
+import { person } from '../person';
 /** Plays like a person: watches the public state, then presses real keys. Returns when the match ends. */
 export async function startPilot(page: Page) {
+  await page.evaluate(`window.__person ??= ${person.toString()}`);
   await page.evaluate(() => {
     const w = window as any,
       K = w.khmerPlay;
@@ -32,6 +34,7 @@ export async function startPilot(page: Page) {
       jump = -1,
       hands = -1,
       seat = -1;
+    const mem: Record<string, unknown> = { r: 4241 };
     const loop = () => {
       requestAnimationFrame(loop);
       const st = K.store.getState(),
@@ -46,6 +49,13 @@ export async function startPilot(page: Page) {
         now = performance.now(),
         mode = sim.cfg.mode;
       if (!h.enabled) return;
+      const v = sim.cfg.variant;
+      if (mode !== 'sdaech-chong' && (v === 'classic' || v === 'race')) {
+        const o = w.__person(mem, s, h, mode, v, sim.tick / 60);
+        for (const k in o.hold) key(k, o.hold[k]);
+        for (const k of o.tap) tap(k);
+        return;
+      }
       if (mode === 'chol-chhoung') {
         if (h.scheme === 'aim') {
           if (!s.charging && s.pt > 0.5) {

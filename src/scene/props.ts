@@ -281,3 +281,90 @@ export class Rope {
     (this.mesh.material as THREE.Material).dispose();
   }
 }
+
+/** The King's seat: a plain wooden chair with a krama cushion. */
+export function seat() {
+  const g = new THREE.Group(),
+    wood = new THREE.MeshStandardMaterial({ color: '#6b3a22', roughness: 0.7 }),
+    gold = new THREE.MeshStandardMaterial({ color: '#b98a35', roughness: 0.45, metalness: 0.25 }),
+    cloth = new THREE.MeshStandardMaterial({ map: redWeave(), roughness: 0.95 });
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => {
+    const o = new THREE.Mesh(geo, m);
+    o.position.set(x, y, z);
+    o.rotation.z = rz;
+    o.castShadow = o.receiveShadow = true;
+    g.add(o);
+    return o;
+  };
+  add(new THREE.BoxGeometry(0.66, 0.06, 0.56), wood, 0, 0.44, -0.06);
+  add(new THREE.BoxGeometry(0.58, 0.05, 0.48), cloth, 0, 0.485, -0.05);
+  for (const x of [-0.28, 0.28]) {
+    for (const z of [-0.29, 0.17]) add(new THREE.CylinderGeometry(0.03, 0.022, 0.43, 10), wood, x, 0.215, z);
+    add(new THREE.CylinderGeometry(0.026, 0.03, 0.72, 10), wood, x * 1.04, 0.8, -0.3);
+    add(new THREE.SphereGeometry(0.045, 14, 10), gold, x * 1.04, 1.18, -0.3);
+  }
+  for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.045, 0.5, 0.02), wood, -0.18 + i * 0.09, 0.78, -0.3);
+  add(new THREE.TorusGeometry(0.3, 0.03, 8, 24, Math.PI), wood, 0, 1.03, -0.3).scale.y = 0.62;
+  return g;
+}
+/** Half a coconut shell, dome up (to stand on) or cupped in a palm. */
+export function shellGeo(r: number) {
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const a = (i / 12) * 1.5;
+    pts.push(new THREE.Vector2(Math.sin(a) * r * 1.02 + 1e-4, Math.cos(a) * r * 0.94));
+  }
+  for (let i = 12; i >= 0; i--) {
+    const a = (i / 12) * 1.46;
+    pts.push(new THREE.Vector2(Math.sin(a) * r * 0.9 + 1e-4, Math.cos(a) * r * 0.8));
+  }
+  const g = new THREE.LatheGeometry(pts, 30),
+    N = g.attributes.position,
+    col = new Float32Array(N.count * 3),
+    a = new THREE.Color('#5b3219'),
+    b = new THREE.Color('#94623a'),
+    w = new THREE.Color('#efe2c9'),
+    c = new THREE.Color();
+  for (let i = 0; i < N.count; i++) {
+    const inner = Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) < r * 0.91,
+      n = Math.sin(Math.atan2(N.getZ(i), N.getX(i)) * 23 + N.getY(i) * 90) * 0.5 + 0.5;
+    c.copy(a).lerp(b, n * 0.6);
+    if (inner) c.copy(w);
+    c.toArray(col, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+/** A polished angkunh seed: round, flattened, with a slightly raised heart and a pale scar on the rim. */
+export function seedGeometry(r: number, thick: number) {
+  const h = thick / 2,
+    pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const a = -Math.PI / 2 + (i / 14) * Math.PI,
+      c = Math.cos(a),
+      s = Math.sin(a);
+    pts.push(new THREE.Vector2(r * (0.72 * c ** 0.55 + 0.28 * c), h * Math.sign(s) * Math.abs(s) ** 0.8 * (1.25 - 0.25 * c)));
+  }
+  pts[0].x = pts[14].x = 0.0001;
+  const g = new THREE.LatheGeometry(pts, 44),
+    P = g.attributes.position,
+    col = new Float32Array(P.count * 3);
+  const a = new THREE.Color('#3a130a'),
+    b = new THREE.Color('#8a3c1c'),
+    scar = new THREE.Color('#c99a62'),
+    c = new THREE.Color();
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i),
+      z = P.getZ(i),
+      d = Math.hypot(x, z) / r,
+      ang = Math.atan2(z, x);
+    const wob = 1 + 0.035 * Math.cos(ang * 2 + 0.6) + 0.02 * Math.cos(ang * 3);
+    P.setXYZ(i, x * wob, P.getY(i), z * wob);
+    c.copy(b).lerp(a, Math.min(1, d ** 2 * 0.9 + 0.12 * Math.sin(ang * 5 + d * 9)));
+    if (d > 0.82 && Math.abs(ang) < 0.28) c.lerp(scar, 0.75);
+    c.toArray(col, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}

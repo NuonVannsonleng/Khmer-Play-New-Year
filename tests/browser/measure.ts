@@ -35,7 +35,7 @@ type Kp = { khmerPlay: any };
   await p.evaluate(() =>
     (window as unknown as Kp).khmerPlay.session.start({
       mode: 'chol-chhoung',
-      variant: 'main',
+      variant: 'classic',
       practice: false,
       players: [
         { id: 'a', displayName: 'A', avatar: 'dara', team: 0, kind: 'human', ready: true },
@@ -65,6 +65,7 @@ for (const [label, size, throttle, touch] of [
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
   const out: string[] = [];
   for (const mode of [
+    'village',
     'chol-chhoung',
     'bos-angkunh',
     'teanh-proat',
@@ -74,23 +75,27 @@ for (const [label, size, throttle, touch] of [
     'kouh-traloak',
     'lort-antaek',
   ]) {
-    await page.evaluate(
-      (m) =>
-        (window as unknown as Kp).khmerPlay.session.start({
-          mode: m,
-          variant: 'main',
-          practice: false,
-          players: [
-            { id: 'a', displayName: 'A', avatar: 'dara', team: 0, kind: 'human', ready: true },
-            { id: 'b', displayName: 'B', avatar: 'sreypov', team: 1, kind: 'bot', ready: true },
-          ],
-        }),
-      mode,
-    );
-    await startPilot(page);
-    await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().status === 'active', null, {
-      timeout: 30000,
-    });
+    if (mode === 'village') await page.keyboard.down('KeyW');
+    else {
+      await page.keyboard.up('KeyW');
+      await page.evaluate(
+        (m) =>
+          (window as unknown as Kp).khmerPlay.session.start({
+            mode: m,
+            variant: 'classic',
+            practice: false,
+            players: [
+              { id: 'a', displayName: 'A', avatar: 'dara', team: 0, kind: 'human', ready: true },
+              { id: 'b', displayName: 'B', avatar: 'sreypov', team: 1, kind: 'bot', ready: true },
+            ],
+          }),
+        mode,
+      );
+      await startPilot(page);
+      await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().status === 'active', null, {
+        timeout: 30000,
+      });
+    }
     const f = await page.evaluate(
       () =>
         new Promise<number[]>((done) => {

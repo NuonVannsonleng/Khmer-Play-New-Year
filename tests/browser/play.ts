@@ -1,5 +1,7 @@
 /** Full matches through the interface. npx tsx tests/browser/play.ts solo|local [modes] [--out dir] [--speed n] [--size WxH] */
 import { mkdirSync } from 'node:fs';
+import type { GameModeId, VariantId } from '@/games/core/types';
+import { MODES } from '@/games/registry';
 import { launch, open, ready } from './lib';
 import { startPilot } from './pilot';
 const argv = process.argv.slice(2),
@@ -8,7 +10,7 @@ const argv = process.argv.slice(2),
     return i < 0 ? d : argv[i + 1];
   };
 const kind = argv[0],
-  ALL = [
+  GAMES = [
     'chol-chhoung',
     'bos-angkunh',
     'teanh-proat',
@@ -17,8 +19,13 @@ const kind = argv[0],
     'sdaech-chong',
     'kouh-traloak',
     'lort-antaek',
+  ],
+  ALL = [
+    ...GAMES.map((g) => `${g}:classic`),
+    'kouh-traloak:race',
     'kouh-traloak:claps',
     'sdaech-chong:challenges',
+    ...GAMES.map((g) => `${g}:main`),
   ],
   modes = argv[1] && !argv[1].startsWith('--') ? argv[1].split(',') : ALL,
   out = opt('out', 'test-results/play'),
@@ -39,7 +46,7 @@ async function one(id: string) {
     { page, errors } = await open(
       b,
       size,
-      { practiced: ALL.slice(0, 8), locale: opt('locale', 'en'), theme: opt('theme', 'day') },
+      { practiced: GAMES, locale: opt('locale', 'en'), theme: opt('theme', 'day') },
       { touch: size[0] < 800 },
     );
   try {
@@ -48,23 +55,29 @@ async function one(id: string) {
     await page.evaluate((s) => {
       (window as any).khmerPlay.director.speed = s;
     }, speed);
+    // stand in the game's circle, then press the button that appears
+    await page.evaluate((m) => (window as any).khmerPlay.session.goTo(m), mode);
+    // the way there may cross another circle
+    await page.waitForFunction((m) => (window as any).khmerPlay.store.getState().near === m, mode, { timeout: 20000 });
     await page
-      .locator('main li')
-      .nth(ALL.indexOf(mode))
-      .locator('button.btn')
+      .locator('.join .btn')
       .nth(kind === 'solo' ? 0 : 1)
-      .click();
+      .click({ timeout: 20000 });
     const dlg = page.locator('dialog[open]');
     await dlg.waitFor();
-    if (variant) await dlg.locator('input[name=variant]').nth(1).check({ force: true });
+    const nth = MODES[mode as GameModeId].variants.indexOf(variant as VariantId);
+    if (nth > 0) await dlg.locator('input[name=variant]').nth(nth).check({ force: true });
     for (let i = 2; i < party; i++) await dlg.getByRole('button', { name: /Add a player|បន្ថែម/ }).click();
     await dlg.locator('button[type=submit]').click();
     await startPilot(page);
+    await page.waitForFunction(() => (window as any).khmerPlay.director.match, null, { timeout: 20000 });
+    const on = await page.evaluate(() => (window as any).khmerPlay.director.match.sim.cfg);
+    if (on.mode !== mode || (variant && on.variant !== variant)) throw new Error(`opened ${on.mode}:${on.variant}`);
     let shot = 0,
       hand = 0,
       lastClock = -1,
       moved = Date.now();
-    const end = Date.now() + 200000;
+    const end = Date.now() + 240000;
     for (;;) {
       const s = await page.evaluate(() => {
         const x = (window as any).khmerPlay.store.getState(),
@@ -131,8 +144,8 @@ async function one(id: string) {
     await page.locator('dialog[open]').waitFor();
     await page.locator('dialog[open] button.btn').last().click();
     await page.locator('dialog[open] .btn-main').click();
-    await page.locator('header').waitFor({ timeout: 8000 });
-    log(true, `${tag} pause, confirm, exit to hub`);
+    await page.locator('.village-ui').waitFor({ timeout: 8000 });
+    log(true, `${tag} pause, confirm, back in the village`);
   } catch (e) {
     log(false, `${tag} ${String(e).slice(0, 300)}`);
     await page.screenshot({ path: `${out}/${tag}-FAIL.png` }).catch(() => {});

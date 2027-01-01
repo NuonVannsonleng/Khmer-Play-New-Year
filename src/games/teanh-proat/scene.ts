@@ -4,7 +4,8 @@ import { CLIPS } from '@/scene/clips';
 import { P, lerpPose } from '@/scene/pose';
 import { Rope, groundRing, redWeave } from '@/scene/props';
 import { type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, v3 } from '@/scene/view';
-import { RULES as R, pulsePhase } from './rules';
+import type { TeanhClassicSim } from './classic';
+import { RULES as R } from './rules';
 import type { TeanhSim } from './sim';
 
 const HARD = CLIPS.pullHard.keys[0].pose,
@@ -22,7 +23,7 @@ interface Puller {
   L: { pos: THREE.Vector3; weight: number };
   R: { pos: THREE.Vector3; weight: number };
 }
-export const createView: ViewFactory<TeanhSim> = async (ctx, sim) => {
+export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, sim) => {
   const root = ctx.root,
     p0 = ctx.cfg.players[0].avatar,
     p1 = ctx.cfg.players[1]?.avatar,
@@ -145,7 +146,12 @@ export const createView: ViewFactory<TeanhSim> = async (ctx, sim) => {
           caller.play('cheer', { fade: 0.2 });
           caller.mood = 'laugh';
           if (w) ctx.world.celebrate(w * 2, 1.7, 0);
-        } else if (e.type === 'call') {
+        } else if (e.type === 'chant') {
+          // the caller asks, everyone answers
+          caller.play('cheer', { fade: 0.12, restart: true });
+          caller.mood = 'laugh';
+          team.forEach((k) => (k.a.mood = e.i === 3 ? 'focus' : 'laugh'));
+        } else if (e.type === 'call' || e.type === 'brace') {
           over = false;
           team.forEach((k) => {
             k.a.play('brace', { fade: 0.3 });
@@ -229,7 +235,7 @@ export const createView: ViewFactory<TeanhSim> = async (ctx, sim) => {
       const on = s.phase === 'pull';
       pulse.visible = goal.visible = on;
       if (on) {
-        const ph = pulsePhase(s.time),
+        const ph = s.pulse,
           f = ph - Math.floor(ph);
         pulse.position.copy(goal.position);
         pulse.scale.setScalar(0.42 + (1 - f) * 1.3);

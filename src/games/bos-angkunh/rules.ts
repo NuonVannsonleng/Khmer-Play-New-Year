@@ -23,12 +23,12 @@ export const RULES = {
   settle: 0.55,
 } as const;
 /** Centre seed (មេក្លោង) stands forward of the flanking pairs, closer to the throw line. */
-export function layout(n: number, lane: number): { x: number; z: number }[] {
+export function layout(n: number, lane: number, spacing: number = RULES.spacing): { x: number; z: number }[] {
   const half = (n - 1) / 2;
   return Array.from({ length: n }, (_, i) => {
     const k = i - half;
     return {
-      x: lane + k * RULES.spacing,
+      x: lane + k * spacing,
       z: RULES.rowZ + (k === 0 ? RULES.forward : -Math.abs(k) * RULES.shallow + RULES.shallow),
     };
   });

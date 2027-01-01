@@ -80,6 +80,8 @@ export const createView: ViewFactory<ChabSim> = async (ctx, sim) => {
     at = v3(0, 0.8, 0),
     tmp = v3();
   let span = 5;
+  const you = groundRing(0.42, 0.49, '#c83e37', 0.95);
+  root.add(you);
   const setup = (p: number) => {
     player = p;
     hen = acts[p];
@@ -115,7 +117,7 @@ export const createView: ViewFactory<ChabSim> = async (ctx, sim) => {
       a.mood = i === 3 ? 'oh' : 'grin';
     });
   };
-  setup(sim.snapshot().player);
+  setup(sim.snapshot().henOf);
   const put = (a: Actor, b: { x: number; z: number; yaw: number }, dt: number, k = 24) => {
     if (Math.hypot(a.pos.x - b.x, a.pos.z - b.z) > 1.5) a.teleport(b.x, b.z, b.yaw);
     a.pos.x += (b.x - a.pos.x) * damp(k, dt);
@@ -159,8 +161,8 @@ export const createView: ViewFactory<ChabSim> = async (ctx, sim) => {
     },
     update(dt) {
       const s = sim.snapshot();
-      if (s.player !== player || (s.phase === 'intro' && s.pt < 0.05 && hen.current !== 'walk')) {
-        setup(s.player);
+      if (s.henOf !== player || (s.phase === 'intro' && s.pt < 0.05 && hen.current !== 'walk')) {
+        setup(s.henOf);
         caught = 0;
       }
       const live = s.phase !== 'over';
@@ -201,6 +203,9 @@ export const createView: ViewFactory<ChabSim> = async (ctx, sim) => {
         a.update(dt);
         prev = a;
       });
+      const mine = s.henOf === s.player ? hen : hawk;
+      you.visible = live;
+      you.position.set(mine.pos.x, 0.0145, mine.pos.z);
       tailRing.visible = live;
       tailRing.position.set(tail.pos.x, 0.014, tail.pos.z);
       (tailRing.material as THREE.MeshBasicMaterial).color.set(s.danger > 0.62 ? '#c83e37' : '#f3c862');
@@ -236,7 +241,7 @@ export const createView: ViewFactory<ChabSim> = async (ctx, sim) => {
     },
     dispose() {
       acts.forEach((a) => a.dispose());
-      [arena, tailRing, shield, path].forEach(disposeTree);
+      [arena, you, tailRing, shield, path].forEach(disposeTree);
     },
   } satisfies GameView;
 };

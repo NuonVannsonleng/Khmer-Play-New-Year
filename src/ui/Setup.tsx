@@ -4,26 +4,18 @@ import { AVATARS, type AvatarId, type Difficulty, type GameModeId, type Player, 
 import { MODES } from '@/games/registry';
 import { type CopyKey, modeKey } from '@/i18n';
 import { usePrefs } from '@/store/prefs';
-import { defaultPlayers, session } from '@/store/session';
+import { defaultPlayers, session, useSession } from '@/store/session';
 import { Dialog, Face, Segments, Toggle } from './Dialog';
+import { Controls, Steps, variantKey } from './how';
 import { Icon } from './Icon';
 import { useT } from './hooks';
 
-const variantLabel = (m: GameModeId, v: VariantId): CopyKey =>
-  v === 'challenges'
-    ? 'variant.challenges'
-    : v === 'claps'
-      ? 'variant.claps'
-      : m === 'kouh-traloak'
-        ? 'variant.raceName'
-        : m === 'sdaech-chong'
-          ? 'variant.secretName'
-          : 'variant.main';
 export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
   const t = useT(),
     prefs = usePrefs(),
     info = MODES[mode],
-    [variant, setVariant] = useState<VariantId>('main'),
+    [variant, setVariant] = useState<VariantId>(info.variants[0]),
+    touch = useSession((s) => s.input === 'touch'),
     [practice, setPractice] = useState(info.hasPractice && !prefs.practiced.includes(mode)),
     [err, setErr] = useState(false);
   const nameOf = (i: number) => (local ? t('setup.player', { n: i + 1 }) : i ? '' : t('setup.you'));
@@ -58,37 +50,45 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
   return (
     <Dialog
       kind="sheet"
-      title={`${t(modeKey(mode, 'name'))}: ${local ? t('hub.local') : t('hub.solo')}`}
+      title={`${t(modeKey(mode, 'name'))}${local ? `: ${t('hub.local')}` : ''}`}
       onClose={() => session.overlay(null)}
     >
       <form
-        className="flex flex-col gap-6"
+        className="flex flex-col gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           go();
         }}
       >
+        <Steps mode={mode} variant={variant} />
+        <Controls mode={mode} variant={variant} touch={touch || prefs.pads === 'always'} />
         {info.variants.length > 1 && (
           <div>
             <Segments<VariantId>
               name="variant"
               label={t('setup.variant')}
               value={variant}
-              options={info.variants.map((v) => ({ v, label: t(variantLabel(mode, v)) }))}
+              options={info.variants.map((v) => ({ v, label: t(variantKey(mode, v)) }))}
               onChange={(v) => setVariant(v)}
             />
-            {variant !== 'main' && (
-              <p className="mt-2 text-sm text-soft">{t(variant === 'claps' ? 'variant.clapsNote' : 'variant.challengesNote')}</p>
-            )}
+            <p className="mt-2 text-[15px] text-soft">
+              {t(
+                variant === 'classic'
+                  ? 'variant.classicNote'
+                  : variant === 'challenges'
+                    ? 'variant.challengesNote'
+                    : 'variant.arcadeNote',
+              )}
+            </p>
           </div>
         )}
-        <div className="flex flex-col gap-4">
-          <h3 className="font-medium">{t('setup.title')}</h3>
-          {shown.map((p, i) => (
-            <div key={p.id} className="flex flex-col gap-2 rounded-[14px] border border-line bg-panel p-3">
-              <div className="flex items-center gap-2">
-                <Face id={p.avatar} size={44} />
-                {p.kind === 'human' && local ? (
+        {local && (
+          <div className="flex flex-col gap-3">
+            <h3 className="font-medium">{t('setup.title')}</h3>
+            {shown.map((p, i) => (
+              <div key={p.id} className="flex flex-col gap-2 rounded-2xl border border-line bg-panel p-3">
+                <div className="flex items-center gap-2">
+                  <Face id={p.avatar} size={52} />
                   <input
                     aria-label={t('setup.name', { n: i + 1 })}
                     value={p.displayName}
@@ -98,58 +98,41 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
                       setErr(false);
                       change(i, { displayName: e.target.value });
                     }}
-                    className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-page px-3"
+                    className="h-13 min-w-0 flex-1 rounded-xl border border-line bg-page px-3 text-lg"
                   />
-                ) : (
-                  <span className="flex-1 font-semibold">
-                    {p.kind === 'bot' ? t(`who.${p.avatar}` as CopyKey) : t('setup.you')}
-                  </span>
-                )}
-                {party && players.length > 2 && i >= 2 && (
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={t('setup.remove', { n: i + 1 })}
-                    onClick={() => setPlayers((l) => l.filter((_, k) => k !== i))}
-                  >
-                    <Icon n="close" />
-                  </button>
-                )}
+                  {party && players.length > 2 && i >= 2 && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={t('setup.remove', { n: i + 1 })}
+                      onClick={() => setPlayers((l) => l.filter((_, k) => k !== i))}
+                    >
+                      <Icon n="close" />
+                    </button>
+                  )}
+                </div>
+                <Faces value={p.avatar} label={`${t('setup.avatar')}: ${p.displayName}`} onPick={(a) => wear(i, a)} />
               </div>
-              <div role="group" aria-label={`${t('setup.avatar')}: ${p.displayName}`} className="flex flex-wrap gap-1.5">
-                {AVATARS.map((a) => (
-                  <button
-                    type="button"
-                    key={a}
-                    aria-pressed={p.avatar === a}
-                    aria-label={t(`who.${a}` as CopyKey)}
-                    onClick={() => wear(i, a)}
-                    className={`rounded-full border-2 p-0.5 ${p.avatar === a ? 'border-terracotta' : 'border-transparent hover:border-line'}`}
-                  >
-                    <Face id={a} size={40} />
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {party && shown.length < 6 && (
-            <button
-              type="button"
-              className="btn btn-line self-start"
-              onClick={() =>
-                setPlayers((l) =>
-                  defaultPlayers(true, l.length + 1, nameOf).map(
-                    (p, i) => l[i] ?? { ...p, avatar: AVATARS.find((a) => !l.some((x) => x.avatar === a))! },
-                  ),
-                )
-              }
-            >
-              <Icon n="plus" size={18} />
-              {t('setup.add')}
-            </button>
-          )}
-        </div>
-        {!party && (
+            ))}
+            {party && shown.length < 6 && (
+              <button
+                type="button"
+                className="btn btn-line self-start"
+                onClick={() =>
+                  setPlayers((l) =>
+                    defaultPlayers(true, l.length + 1, nameOf).map(
+                      (p, i) => l[i] ?? { ...p, avatar: AVATARS.find((a) => !l.some((x) => x.avatar === a))! },
+                    ),
+                  )
+                }
+              >
+                <Icon n="plus" size={18} />
+                {t('setup.add')}
+              </button>
+            )}
+          </div>
+        )}
+        {!party && !(mode === 'sdaech-chong' && variant !== 'challenges') && (
           <Segments<Difficulty>
             name="difficulty"
             label={local ? t('setup.patternDifficulty') : t('setup.difficulty')}
@@ -158,30 +141,59 @@ export function Setup({ mode, local }: { mode: GameModeId; local: boolean }) {
             onChange={(difficulty) => prefs.set({ difficulty })}
           />
         )}
-        {(mode !== 'sdaech-chong' || info.hasPractice) && (
-          <div className="flex flex-col gap-3">
-            {mode !== 'sdaech-chong' && (
-              <Toggle
-                label={t('setup.assist')}
-                note={t('setup.assistNote')}
-                on={prefs.assist}
-                onChange={(assist) => prefs.set({ assist })}
-              />
-            )}
-            {info.hasPractice && (
-              <Toggle label={t('setup.practice')} note={t('setup.practiceNote')} on={practice} onChange={setPractice} />
-            )}
-          </div>
+        {(!local || mode !== 'sdaech-chong') && (
+          <details className="rounded-2xl border border-line px-4">
+            <summary className="flex min-h-13 cursor-pointer items-center font-medium">{t('setup.more')}</summary>
+            <div className="flex flex-col gap-3 pb-4">
+              {!local && (
+                <div>
+                  <p className="mb-2 font-medium">{t('setup.rival')}</p>
+                  <Faces value={players[1].avatar} label={t('setup.rival')} not={players[0].avatar} onPick={(a) => wear(1, a)} />
+                </div>
+              )}
+              {mode !== 'sdaech-chong' && (
+                <Toggle
+                  label={t('setup.assist')}
+                  note={t('setup.assistNote')}
+                  on={prefs.assist}
+                  onChange={(assist) => prefs.set({ assist })}
+                />
+              )}
+              {info.hasPractice && variant === 'main' && (
+                <Toggle label={t('setup.practice')} note={t('setup.practiceNote')} on={practice} onChange={setPractice} />
+              )}
+            </div>
+          </details>
         )}
         {err && (
           <p role="alert" className="font-medium text-accent">
             {t('setup.nameEmpty')}
           </p>
         )}
-        <button type="submit" className="btn btn-main sticky bottom-3 w-full text-lg">
+        <button type="submit" className="btn btn-main btn-xl sticky bottom-3 w-full">
+          <Icon n="play" size={26} />
           {t('setup.start')}
         </button>
       </form>
     </Dialog>
+  );
+}
+function Faces({ value, label, not, onPick }: { value: AvatarId; label: string; not?: AvatarId; onPick(a: AvatarId): void }) {
+  const t = useT();
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {AVATARS.filter((a) => a !== not).map((a) => (
+        <button
+          type="button"
+          key={a}
+          aria-pressed={value === a}
+          aria-label={t(`who.${a}` as CopyKey)}
+          onClick={() => onPick(a)}
+          className={`rounded-full border-3 p-0.5 ${value === a ? 'border-terracotta' : 'border-transparent hover:border-line'}`}
+        >
+          <Face id={a} size={48} />
+        </button>
+      ))}
+    </div>
   );
 }

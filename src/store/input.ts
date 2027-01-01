@@ -1,3 +1,4 @@
+import { control } from '@/village/control';
 import type { Btn } from '@/games/core/types';
 import { session, useSession } from './session';
 
@@ -30,6 +31,22 @@ export function listenKeys(): () => void {
       }
       return;
     }
+    if (s.screen === 'hub') {
+      if (s.overlay || s.stage !== 'ready') return;
+      const k = KEYS[e.code],
+        onButton = e.target instanceof HTMLButtonElement;
+      if (k === 'left' || k === 'right' || k === 'up' || k === 'down') {
+        e.preventDefault();
+        control.keys[k] = true;
+      } else if (k === 'act' && !onButton) {
+        e.preventDefault();
+        if (!e.repeat) control.jump = true;
+      } else if ((e.code === 'KeyE' || (e.code === 'Enter' && !onButton)) && s.near && !e.repeat) {
+        e.preventDefault();
+        session.overlay({ kind: 'setup', mode: s.near, local: false });
+      } else if (e.code === 'KeyG' && !e.repeat) session.overlay({ kind: 'games', mode: s.near ?? s.selected });
+      return;
+    }
     if (s.screen !== 'match' || s.status !== 'active' || s.overlay) return;
     if (
       /^(Digit|Numpad)[1-3]$/.test(e.code) &&
@@ -49,10 +66,12 @@ export function listenKeys(): () => void {
   };
   const up = (e: KeyboardEvent) => {
     const k = KEYS[e.code];
+    if (k === 'left' || k === 'right' || k === 'up' || k === 'down') control.keys[k] = false;
     if (!k || !held.delete(k)) return;
     session.send({ t: 'up', k }, e.timeStamp || undefined);
   };
   const clear = () => {
+    control.clear();
     held.forEach((k) => session.send({ t: 'up', k }));
     held.clear();
   };

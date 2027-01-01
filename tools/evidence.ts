@@ -14,7 +14,7 @@ const OUT = 'docs/evidence',
 mkdirSync(OUT, { recursive: true });
 const b = await launch();
 type Kp = { khmerPlay: any };
-const start = (p: Page, mode: string, variant = 'main', seed?: number) =>
+const start = (p: Page, mode: string, variant = 'classic', seed?: number) =>
   p.evaluate(
     ([m, v, s]) => {
       const k = (window as unknown as Kp).khmerPlay;
@@ -45,6 +45,43 @@ const jpg = async (p: Page, name: string) => {
 async function shots() {
   const jobs: [string, [number, number], object, boolean, (p: Page) => Promise<unknown>][] = [
     ['hub-desktop', [1440, 900], {}, false, (p) => p.waitForTimeout(1300)],
+    ['hub-laptop-short', [1280, 620], {}, false, (p) => p.waitForTimeout(1300)],
+    ['hub-first-visit', [1440, 900], { met: false }, false, (p) => p.waitForTimeout(1500)],
+    [
+      'hub-join',
+      [1440, 900],
+      {},
+      false,
+      async (p) => {
+        await p.evaluate(() => (window as unknown as Kp).khmerPlay.session.goTo('lort-antaek'));
+        await p.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().near === 'lort-antaek', null, {
+          timeout: 20000,
+        });
+        await p.waitForTimeout(1500);
+      },
+    ],
+    [
+      'hub-games',
+      [1440, 900],
+      {},
+      false,
+      async (p) => {
+        await p.evaluate(() => (window as unknown as Kp).khmerPlay.session.overlay({ kind: 'games', mode: 'leak-kanseng' }));
+        await p.waitForTimeout(700);
+      },
+    ],
+    [
+      'setup-phone',
+      [390, 844],
+      {},
+      true,
+      async (p) => {
+        await p.evaluate(() =>
+          (window as unknown as Kp).khmerPlay.session.overlay({ kind: 'setup', mode: 'lort-antaek', local: false }),
+        );
+        await p.waitForTimeout(700);
+      },
+    ],
     ['hub-phone', [390, 844], {}, true, (p) => p.waitForTimeout(1300)],
     ['hub-khmer-night', [1440, 900], { locale: 'km', theme: 'night' }, false, (p) => p.waitForTimeout(1300)],
     [
@@ -66,7 +103,7 @@ async function shots() {
       false,
       async (p) => {
         await p.evaluate(() =>
-          (window as unknown as Kp).khmerPlay.session.overlay({ kind: 'rules', mode: 'bos-angkunh', variant: 'main' }),
+          (window as unknown as Kp).khmerPlay.session.overlay({ kind: 'rules', mode: 'bos-angkunh', variant: 'classic' }),
         );
         await p.waitForTimeout(3500);
       },
@@ -80,7 +117,20 @@ async function shots() {
         await p.evaluate(() => {
           const k = (window as unknown as Kp).khmerPlay;
           k.director.debugOrbit = 2.1;
-          return k.session.preview('teanh-proat');
+          k.store.setState({ overlay: null });
+          return k.session.open({
+            matchId: 'dbg',
+            mode: 'teanh-proat',
+            variant: 'classic',
+            practice: false,
+            difficulty: 'normal',
+            assist: false,
+            seed: 7,
+            players: [
+              { id: 'a', displayName: 'Dara', avatar: 'dara', team: 0, kind: 'human', ready: true },
+              { id: 'b', displayName: 'Sreypov', avatar: 'sreypov', team: 1, kind: 'bot', ready: true },
+            ],
+          });
         });
         await p.waitForTimeout(3000);
       },
@@ -95,6 +145,7 @@ async function shots() {
     'sdaech-chong': 9000,
     'kouh-traloak': 7000,
     'lort-antaek': 2900,
+    'kouh-traloak:race': 5000,
     'kouh-traloak:claps': 9000,
     'sdaech-chong:challenges': 6000,
   };
@@ -183,7 +234,13 @@ async function studies() {
 }
 
 /** Turns a list of timed frames into a video, inside the browser, because this machine has no encoder. */
-async function encode(frames: { t: number; data: string }[], w: number, h: number, file: string) {
+async function encode(
+  frames: { t: number; data: string }[],
+  w: number,
+  h: number,
+  file: string,
+  sound?: { t: number; data: string },
+) {
   const c = await b.newContext({ viewport: { width: 400, height: 300 } }),
     p = await c.newPage();
   await p.addInitScript('globalThis.__name ??= (f) => f');
@@ -212,14 +269,31 @@ async function encode(frames: { t: number; data: string }[], w: number, h: numbe
       },
       frames.slice(i, i + 60),
     );
-  const out = await p.evaluate(async () => {
+  const out = await p.evaluate(async (snd) => {
     const x = window as any,
-      rec = new MediaRecorder(x.c.captureStream(30), { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 3_500_000 }),
+      stream: MediaStream = x.c.captureStream(30);
+    let begin = () => {};
+    if (snd) {
+      const a = new AudioContext(),
+        to = a.createMediaStreamDestination(),
+        src = a.createBufferSource();
+      await a.resume();
+      src.buffer = await a.decodeAudioData(await (await fetch(`data:audio/webm;base64,${snd.data}`)).arrayBuffer());
+      src.connect(to);
+      stream.addTrack(to.stream.getAudioTracks()[0]);
+      const lead = x.fr[0].t - snd.t;
+      begin = () => src.start(a.currentTime + Math.max(0, -lead), Math.max(0, lead));
+    }
+    const rec = new MediaRecorder(stream, {
+        mimeType: snd ? 'video/webm;codecs=vp9,opus' : 'video/webm;codecs=vp9',
+        videoBitsPerSecond: 2_400_000,
+      }),
       parts: Blob[] = [];
     rec.ondataavailable = (e) => parts.push(e.data);
     const end = new Promise((r) => (rec.onstop = r));
     x.g.drawImage(x.fr[0].b, 0, 0, x.c.width, x.c.height);
     rec.start(500);
+    begin();
     const t0 = performance.now(),
       base = x.fr[0].t;
     let i = 0;
@@ -239,14 +313,14 @@ async function encode(frames: { t: number; data: string }[], w: number, h: numbe
     let s = '';
     for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode(...u.subarray(k, k + 32768));
     return btoa(s);
-  });
+  }, sound ?? null);
   writeFileSync(`${OUT}/${file}`, Buffer.from(out, 'base64'));
   await c.close();
 }
 
 /** A whole match from the hub to the result and a replay, recorded as the page paints it. */
 async function play(name: string, size: [number, number], touch: boolean) {
-  const { page } = await open(b, size, { practiced: ['chol-chhoung'] }, { touch }),
+  const { page } = await open(b, size, { practiced: ['chol-chhoung'], difficulty: 'easy' }, { touch }),
     cdp = await page.context().newCDPSession(page),
     frames: { t: number; data: string }[] = [];
   await ready(page);
@@ -261,22 +335,54 @@ async function play(name: string, size: [number, number], touch: boolean) {
     maxHeight: size[1],
     everyNthFrame: 2,
   });
-  await page.waitForTimeout(1800);
-  await page.locator('main .btn-main').first().click();
-  await page.locator('dialog[open]').waitFor();
+  // the game's own output, tapped before the speakers
+  const from = await page.evaluate(async () => {
+    const w = window as any,
+      a = w.khmerPlay.audio;
+    a.unlock();
+    await a.ctx.resume();
+    const to = a.ctx.createMediaStreamDestination();
+    a.master.connect(to);
+    w.rec = new MediaRecorder(to.stream, { mimeType: 'audio/webm;codecs=opus' });
+    w.parts = [];
+    w.rec.ondataavailable = (e: BlobEvent) => w.parts.push(e.data);
+    w.rec.start(500);
+    return Date.now() / 1000;
+  });
+  await page.waitForTimeout(1000);
+  // walk from the gate to the first circle, as a visitor would
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().near === 'chol-chhoung', null, {
+    timeout: 20000,
+  });
+  await page.waitForTimeout(500);
+  await page.keyboard.up('KeyW');
   await page.waitForTimeout(900);
+  await page.locator('.join .btn-main').click();
+  await page.locator('dialog[open]').waitFor();
+  await page.waitForTimeout(1800);
   await page.locator('dialog[open] button[type=submit]').click();
   await startPilot(page);
+  console.log(name, 'match started');
   await page.waitForFunction(() => (window as unknown as Kp).khmerPlay.store.getState().status === 'result', null, {
-    timeout: 90000,
+    timeout: 150000,
   });
   await page.waitForTimeout(2600);
   const r = await page.evaluate(() => (window as unknown as Kp).khmerPlay.store.getState().outcome.stats);
-  await page.locator('.result-card .btn-main').click();
-  await page.waitForTimeout(3000);
   await cdp.send('Page.stopScreencast');
+  const data = await page.evaluate(async () => {
+    const w = window as any,
+      end = new Promise((q) => (w.rec.onstop = q));
+    w.rec.stop();
+    await end;
+    const u = new Uint8Array(await new Blob(w.parts).arrayBuffer());
+    let q = '';
+    for (let k = 0; k < u.length; k += 32768) q += String.fromCharCode(...u.subarray(k, k + 32768));
+    return btoa(q);
+  });
   await page.context().close();
-  await encode(frames, size[0], size[1], `${name}.webm`);
+  console.log(name, 'encoding', Math.round(frames.at(-1)!.t - frames[0].t), 's');
+  await encode(frames, size[0], size[1], `${name}.webm`, { t: from, data });
   console.log(name, frames.length, 'frames', JSON.stringify(r));
 }
 

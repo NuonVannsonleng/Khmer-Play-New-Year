@@ -1,41 +1,17 @@
 import * as THREE from 'three';
 import type { Actor } from '@/scene/actor';
-import { groundRing, redWeave } from '@/scene/props';
+import { groundRing, redWeave, seat } from '@/scene/props';
 import { type GameView, type Shot, type ViewFactory, damp, disposeTree, v3 } from '@/scene/view';
 import { roles } from './rules';
 import type { SdaechSim } from './sim';
 
 const POSES = ['poseUp', 'poseLeft', 'poseRight', 'poseDown'] as const;
 export { roles };
-function seat() {
-  const g = new THREE.Group(),
-    wood = new THREE.MeshStandardMaterial({ color: '#6b3a22', roughness: 0.7 }),
-    gold = new THREE.MeshStandardMaterial({ color: '#b98a35', roughness: 0.45, metalness: 0.25 }),
-    cloth = new THREE.MeshStandardMaterial({ map: redWeave(), roughness: 0.95 });
-  const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => {
-    const o = new THREE.Mesh(geo, m);
-    o.position.set(x, y, z);
-    o.rotation.z = rz;
-    o.castShadow = o.receiveShadow = true;
-    g.add(o);
-    return o;
-  };
-  add(new THREE.BoxGeometry(0.66, 0.06, 0.56), wood, 0, 0.44, -0.06);
-  add(new THREE.BoxGeometry(0.58, 0.05, 0.48), cloth, 0, 0.485, -0.05);
-  for (const x of [-0.28, 0.28]) {
-    for (const z of [-0.29, 0.17]) add(new THREE.CylinderGeometry(0.03, 0.022, 0.43, 10), wood, x, 0.215, z);
-    add(new THREE.CylinderGeometry(0.026, 0.03, 0.72, 10), wood, x * 1.04, 0.8, -0.3);
-    add(new THREE.SphereGeometry(0.045, 14, 10), gold, x * 1.04, 1.18, -0.3);
-  }
-  for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.045, 0.5, 0.02), wood, -0.18 + i * 0.09, 0.78, -0.3);
-  add(new THREE.TorusGeometry(0.3, 0.03, 8, 24, Math.PI), wood, 0, 1.03, -0.3).scale.y = 0.62;
-  return g;
-}
 export const createView: ViewFactory<SdaechSim> = async (ctx, sim) => {
   const root = ctx.root,
     pl = ctx.cfg.players,
     R = roles(pl),
-    main = ctx.cfg.variant === 'main',
+    main = ctx.cfg.variant !== 'challenges',
     party = sim.party,
     echo = sim.echo;
   const ids = main

@@ -29,6 +29,7 @@ export interface ChabState {
   danger: number;
   caught: boolean;
   gapLine: boolean;
+  /** the player whose avatar leads the line */ henOf: number;
 }
 const body = (x: number, z: number, yaw: number): Body => ({ x, z, yaw, vx: 0, vz: 0 });
 
@@ -46,6 +47,7 @@ export class ChabSim extends BaseSim<ChabState> {
   private botDelay = 0;
   private seen: { x: number; z: number }[] = [];
   private willBlock = true;
+  private hunt = false;
   constructor(
     c: MatchConfig,
     private headless = false,
@@ -60,9 +62,9 @@ export class ChabSim extends BaseSim<ChabState> {
     this.plan = attackPlan(this.cfg.seed, this.cfg.difficulty);
     this.stats = this.cfg.players.map(() => ({ blocks: 0, tenths: 0, pressed: 0 }));
     this.runs = [];
-    this.hud.rounds = this.local ? 2 : 1;
+    this.hud.rounds = this.local || this.both ? 2 : 1;
     this.hud.roundUnit = 'hud.turn';
-    if (!this.local && !this.headless && this.isBot(1)) {
+    if (!this.local && !this.headless && !this.both && this.isBot(1)) {
       const g = new ChabSim({ ...this.cfg, players: [{ ...this.cfg.players[1] }], botSeed: this.cfg.seed + 911 }, true);
       for (let i = 0; i < 60 * 50 && !g.done; i++) g.fixedStep();
       this.runs[1] = g.runs[0];
@@ -70,7 +72,16 @@ export class ChabSim extends BaseSim<ChabState> {
     }
     this.begin(0);
   }
-  private begin(player: number) {
+  /** classic, alone: guard the line first, then chase it */
+  private get both() {
+    return this.cfg.variant === 'classic' && !this.local && !this.headless && this.cfg.players.length > 1;
+  }
+  private get henBot() {
+    return this.hunt || this.isBot(this.s.player);
+  }
+  private begin(player: number, hunt = false) {
+    this.hunt = hunt;
+    this.tired = 0;
     this.bot = rng((this.cfg.botSeed ?? this.cfg.seed) + player, 'bot');
     this.ai = 0;
     this.axis = { x: 0, y: 0 };
@@ -95,9 +106,16 @@ export class ChabSim extends BaseSim<ChabState> {
       danger: 0,
       caught: false,
       gapLine: false,
+      henOf: hunt ? 1 : player,
     };
-    Object.assign(this.hud, { turn: player, round: player + 1, scheme: 'stick', enabled: !this.isBot(player), time: R.time });
-    this.say('chab.cue');
+    Object.assign(this.hud, {
+      turn: player,
+      round: hunt ? 2 : player + 1,
+      scheme: hunt ? 'hunt' : 'stick',
+      enabled: !this.isBot(player),
+      time: R.time,
+    });
+    this.say(hunt ? 'chab.c.hawk' : this.cfg.variant === 'classic' ? 'chab.c.hen' : 'chab.cue');
   }
   protected onReady(h: Handoff) {
     this.begin(h.to);
@@ -113,19 +131,34 @@ export class ChabSim extends BaseSim<ChabState> {
       if (c.k === 'right') H.r = on;
       if (c.k === 'up') H.u = on;
       if (c.k === 'down') H.d = on;
-      if (c.k === 'act' && on) this.block();
+      if (c.k === 'act' && on) {
+        if (this.hunt) this.lunge();
+        else this.block();
+      }
     }
   }
+  /** One burst of speed, then a breath. */
+  private lunge() {
+    const s = this.s;
+    if (s.phase !== 'play' || this.tired > 0) return;
+    this.tired = 1.25;
+    this.blocked = false;
+    this.phase('dash');
+    this.emit('dash', { p: s.player });
+  }
+  private tired = 0;
   private block() {
     const s = this.s;
     if (s.phase !== 'play' || s.cool > 0) return;
     s.blockT = 0;
     s.cool = R.cooldown;
-    this.stats[s.player].pressed++;
-    this.emit('block', { p: s.player });
+    if (!this.hunt) this.stats[s.player].pressed++;
+    this.emit('block', { p: s.henOf });
   }
   private wish() {
-    if (this.isBot(this.s.player)) return this.botWish();
+    return this.henBot ? this.botWish() : this.handWish();
+  }
+  private handWish() {
     const H = this.held;
     let x = this.axis.x + (H.r ? 1 : 0) - (H.l ? 1 : 0),
       z = this.axis.y + (H.d ? 1 : 0) - (H.u ? 1 : 0);
@@ -141,7 +174,7 @@ export class ChabSim extends BaseSim<ChabState> {
     const s = this.s,
       d = this.cfg.difficulty,
       t = s.chain[s.chain.length - 1],
-      k = { easy: 0.66, normal: 0.76, hard: 0.86 }[d];
+      k = { easy: 0.66, normal: 0.76, hard: 0.86 }[d] + (this.hunt ? { easy: 0.1, normal: 0.08, hard: 0.02 }[d] : 0);
     this.seen.push({ x: s.hawk.x, z: s.hawk.z });
     if (this.seen.length > { easy: 27, normal: 21, hard: 15 }[d]) this.seen.shift();
     const hk = this.seen[0];
@@ -187,9 +220,10 @@ export class ChabSim extends BaseSim<ChabState> {
     s.time += STEP;
     this.hud.time = Math.max(0, R.time - s.time);
     if (s.cool > 0) s.cool -= STEP;
+    this.tired = Math.max(0, this.tired - STEP);
     if (s.blockT >= 0) {
       s.blockT += STEP;
-      if (s.blockT > R.block + (this.cfg.assist && !this.isBot(s.player) ? 0.2 : 0)) s.blockT = -1;
+      if (s.blockT > R.block + (this.cfg.assist && !this.henBot ? 0.2 : 0)) s.blockT = -1;
     }
     const w = this.wish(),
       h = s.hen,
@@ -203,7 +237,10 @@ export class ChabSim extends BaseSim<ChabState> {
     if (s.phase !== 'play') return;
     const tail = s.chain[s.chain.length - 1];
     s.danger = clamp(1 - (Math.hypot(s.hawk.x - tail.x, s.hawk.z - tail.z) - 0.6) / 2.6, 0, 1);
-    this.hud.meters = [{ k: 'chab.blockMeter', v: 1 - clamp(s.cool / R.cooldown, 0, 1), tone: s.cool > 0 ? 'info' : 'great' }];
+    const wait = this.hunt ? this.tired / 1.25 : s.cool / R.cooldown;
+    this.hud.meters = [
+      { k: this.hunt ? 'pad.dash' : 'chab.blockMeter', v: 1 - clamp(wait, 0, 1), tone: wait > 0 ? 'info' : 'great' },
+    ];
     this.hud.extra = { blocks: s.blocks };
     if (s.time >= R.time) this.over(false);
   }
@@ -282,7 +319,19 @@ export class ChabSim extends BaseSim<ChabState> {
     let tx = 0,
       tz = 0,
       sp = 2.5;
-    if (s.hawkPhase === 'circle') {
+    if (this.hunt && !this.isBot(s.player)) {
+      const w = this.handWish(),
+        dash = s.hawkPhase === 'dash';
+      if (dash && s.hp > 0.5) this.phase('circle');
+      sp = dash ? 5.3 : (this.cfg.assist ? 3.5 : 3.15) * Math.hypot(w.x, w.z);
+      if (dash && !w.x && !w.z) {
+        tx = Math.sin(k.yaw);
+        tz = Math.cos(k.yaw);
+      } else {
+        tx = w.x;
+        tz = w.z;
+      }
+    } else if (s.hawkPhase === 'circle') {
       s.dir = a.dir;
       const ang = Math.atan2(k.x - h.x, k.z - h.z) + a.dir * 0.75,
         rr = R.circleR;
@@ -356,12 +405,12 @@ export class ChabSim extends BaseSim<ChabState> {
       if (blocking && facing && s.hawkPhase === 'dash' && !this.blocked) {
         this.blocked = true;
         s.blocks++;
-        this.stats[s.player].blocks++;
+        if (!this.hunt) this.stats[s.player].blocks++;
         k.vx = (dx / d) * 2.6;
         k.vz = (dz / d) * 2.6;
-        this.phase('recover');
-        this.toast('chab.blocked', 'great', { n: s.blocks });
-        this.say('chab.cue');
+        this.phase(this.hunt ? 'circle' : 'recover');
+        this.toast('chab.blocked', this.hunt ? 'info' : 'great', { n: s.blocks });
+        this.say(this.hunt ? 'chab.c.hawk' : 'chab.cue');
         this.emit('blocked', { p: s.player, x: (k.x + h.x) / 2, z: (k.z + h.z) / 2 });
       }
     }
@@ -382,7 +431,8 @@ export class ChabSim extends BaseSim<ChabState> {
       u = clamp(((h.x - k.x) * gx + (h.z - k.z) * gz) / (g * g || 1), 0, 1),
       clear = Math.hypot(k.x + gx * u - h.x, k.z + gz * u - h.z) > R.bodyR * 0.8 || u <= 0 || u >= 1;
     s.gapLine = clear;
-    if (s.hawkPhase === 'dash' && g < R.tagReach + 0.18 && clear) this.over(true);
+    if ((s.hawkPhase === 'dash' || this.hunt) && g < R.tagReach + (s.hawkPhase === 'dash' ? 0.18 : 0.08) && clear)
+      this.over(true);
   }
   private phase(p: HawkPhase) {
     this.s.hawkPhase = p;
@@ -396,10 +446,19 @@ export class ChabSim extends BaseSim<ChabState> {
     this.hud.enabled = false;
     this.hud.meters = [];
     const sec = Math.round(Math.min(s.time, R.time) * 10) / 10;
-    this.runs[s.player] = { time: sec, blocks: s.blocks };
+    this.runs[s.henOf] = { time: sec, blocks: s.blocks };
+    if (this.hunt) {
+      this.stats[1].tenths = Math.round(sec * 10);
+      this.award('run1', 1, sec);
+      this.toast(caught ? 'chab.c.got' : 'chab.c.kept', caught ? 'great' : 'info', { s: sec.toFixed(1) });
+      this.say(null);
+      this.emit(caught ? 'tail' : 'safe', { p: 1 });
+      this.emit('roundEnd', { i: 1 });
+      return;
+    }
     this.stats[s.player].tenths = Math.round(sec * 10);
     this.award(`run${s.player}`, s.player, sec);
-    if (!this.local && this.runs[1] && !this.headless) this.award('bot', 1, this.runs[1].time);
+    if (!this.local && !this.both && this.runs[1] && !this.headless) this.award('bot', 1, this.runs[1].time);
     this.toast(caught ? 'chab.caught' : 'chab.safe', caught ? 'bad' : 'great', { s: sec.toFixed(1) });
     this.say(null);
     this.emit(caught ? 'tail' : 'safe', { p: s.player });
@@ -415,6 +474,7 @@ export class ChabSim extends BaseSim<ChabState> {
       if (!this.pass(1, 'handoff.same', false)) this.begin(1);
       return;
     }
+    if (this.both && !this.hunt) return this.begin(0, true);
     const r = this.runs,
       a = this.stats[0];
     if (r[1]) this.stats[1].blocks = r[1].blocks;
@@ -425,13 +485,15 @@ export class ChabSim extends BaseSim<ChabState> {
       unit: 'unit.seconds',
       record: r.map((x) => Math.round(x.time * 100) + x.blocks),
       tip:
-        a.blocks === 0
-          ? 'chab.tipBlock'
-          : a.pressed > a.blocks * 2 + 2
-            ? 'chab.tipFeint'
-            : r[0].time >= R.time
-              ? 'chab.tipGood'
-              : 'chab.tipStay',
+        this.hunt && r[1].time > r[0].time
+          ? 'chab.c.tipHawk'
+          : a.blocks === 0
+            ? 'chab.tipBlock'
+            : a.pressed > a.blocks * 2 + 2
+              ? 'chab.tipFeint'
+              : r[0].time >= R.time
+                ? 'chab.tipGood'
+                : 'chab.tipStay',
       rank: (x, y) => (r[y]?.time ?? 0) - (r[x]?.time ?? 0) || (r[y]?.blocks ?? 0) - (r[x]?.blocks ?? 0),
     });
   }

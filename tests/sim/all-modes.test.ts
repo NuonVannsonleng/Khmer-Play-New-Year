@@ -7,6 +7,8 @@ const cases: [GameModeId, VariantId][] = [
   ...MODE_IDS.map((m) => [m, 'main'] as [GameModeId, VariantId]),
   ['sdaech-chong', 'challenges'],
   ['kouh-traloak', 'claps'],
+  ['kouh-traloak', 'race'],
+  ...MODE_IDS.map((m) => [m, 'classic'] as [GameModeId, VariantId]),
 ];
 describe.each(cases)('%s (%s)', (mode, variant) => {
   it('plays a whole bot match, always ends, and pays each round once', async () => {

@@ -28,6 +28,9 @@ export interface CholState {
   landZ: number | null;
   holder: number;
   /** seconds until the cloth leaves the hand */ launchIn: number;
+  /** classic only: where the aimed throw starts */ from?: number;
+  /** classic only: this throw is meant to touch, so the mark is a warning */ danger?: boolean;
+  /** classic only: how far each teammate has stepped from their place */ mateZ?: [number, number, number, number];
 }
 
 /** Three pairs of throws. Every throw resolves through a single `settle`, so one cloth can never pay twice. */

@@ -4,9 +4,13 @@ import { P } from '@/scene/pose';
 import { groundRing } from '@/scene/props';
 import { type GameView, type Shot, type ViewFactory, castList, damp, disposeTree, v3 } from '@/scene/view';
 import { RULES as R, flight, gapAngle, ideal, pathAt } from './rules';
+import { LortClassicSim } from './classic';
+import { classicView } from './classic-scene';
 import type { LortSim } from './sim';
 
-export const createView: ViewFactory<LortSim> = async (ctx, sim) => {
+export const createView: ViewFactory<LortSim | LortClassicSim> = async (ctx, sim) =>
+  sim instanceof LortClassicSim ? classicView(ctx, sim) : arcadeView(ctx, sim);
+const arcadeView: ViewFactory<LortSim> = async (ctx, sim) => {
   const root = ctx.root,
     ids = castList(ctx.cfg, 9),
     acts = new Map<string, Actor>();

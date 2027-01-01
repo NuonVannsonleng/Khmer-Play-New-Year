@@ -11,7 +11,9 @@ export const MODE_IDS = [
   'lort-antaek',
 ] as const;
 export type GameModeId = (typeof MODE_IDS)[number];
-export type VariantId = 'main' | 'challenges' | 'claps';
+/** classic is the documented form. The others are digital versions, kept apart and labelled. */
+export const VARIANT_IDS = ['classic', 'main', 'challenges', 'claps', 'race'] as const;
+export type VariantId = (typeof VARIANT_IDS)[number];
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const AVATARS = ['dara', 'vannak', 'sreypov', 'rith', 'bopha', 'sokha'] as const;
 export type AvatarId = (typeof AVATARS)[number];
@@ -69,6 +71,13 @@ export type Scheme =
   | 'aim'
   | 'catch'
   | 'flick'
+  | 'throw'
+  | 'dodge'
+  | 'tug'
+  | 'sit'
+  | 'hunt'
+  | 'circleJump'
+  | 'guard'
   | 'pull'
   | 'circle'
   | 'sprint'

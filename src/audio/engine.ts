@@ -1,10 +1,16 @@
 import type { GameEvent, GameModeId } from '@/games/core/types';
 
 type Opt = { at?: number; v?: number; pan?: number; rate?: number };
+export type Bus = 'interface' | 'effects' | 'crowd' | 'ambience' | 'voice';
+/** Resting level of every channel, before the player's own sliders. `voice` stays empty until a fluent speaker has approved lines. */
+const MIX: Record<Bus, number> = { interface: 0.7, effects: 1, crowd: 0.72, ambience: 0.5, voice: 1 };
 /** Every sound is synthesised here. No samples, no songs. Nothing plays until a user gesture unlocks the context. */
 class AudioEngine {
   ctx: AudioContext | null = null;
   private master!: GainNode;
+  private bus!: Record<Bus, GainNode>;
+  private route: Bus = 'effects';
+  private levels = { effects: 1, ambience: 0.6 };
   private beatBus!: GainNode;
   private noise!: AudioBuffer;
   private muted = false;
@@ -21,12 +27,26 @@ class AudioEngine {
         this.ctx = c;
         const comp = c.createDynamicsCompressor();
         comp.threshold.value = -14;
-        comp.ratio.value = 5;
+        comp.ratio.value = 4;
+        // nothing leaves louder than this, however many things land at once
+        const limit = c.createDynamicsCompressor();
+        limit.threshold.value = -2;
+        limit.knee.value = 0;
+        limit.ratio.value = 20;
+        limit.attack.value = 0.002;
+        limit.release.value = 0.08;
         this.master = c.createGain();
         this.master.gain.value = this.muted ? 0 : 0.8;
-        this.master.connect(comp).connect(c.destination);
+        this.master.connect(comp).connect(limit).connect(c.destination);
+        this.bus = {} as Record<Bus, GainNode>;
+        for (const k of Object.keys(MIX) as Bus[]) {
+          const g = c.createGain();
+          g.gain.value = this.level(k);
+          g.connect(this.master);
+          this.bus[k] = g;
+        }
         this.beatBus = c.createGain();
-        this.beatBus.connect(this.master);
+        this.beatBus.connect(this.bus.effects);
         this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
         const d = this.noise.getChannelData(0);
         let s = 1;
@@ -47,6 +67,82 @@ class AudioEngine {
     this.muted = m;
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.015);
   }
+  private level(k: Bus) {
+    return MIX[k] * (k === 'ambience' ? this.levels.ambience : this.levels.effects);
+  }
+  setLevels(l: { effects: number; ambience: number }) {
+    this.levels = { ...l };
+    if (this.ctx)
+      for (const k of Object.keys(MIX) as Bus[]) this.bus[k].gain.setTargetAtTime(this.level(k), this.ctx.currentTime, 0.03);
+  }
+  /** Play `fn` on another channel. */
+  private on(k: Bus, fn: () => void) {
+    const was = this.route;
+    this.route = k;
+    fn();
+    this.route = was;
+  }
+  /** Friends and breeze step back while something has to be heard. */
+  private duck(sec = 0.5) {
+    const t = this.ctx!.currentTime;
+    for (const k of ['crowd', 'ambience'] as const) {
+      const g = this.bus[k].gain;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(this.level(k) * 0.35, t, 0.03);
+      g.setTargetAtTime(this.level(k), t + sec, 0.2);
+    }
+  }
+  /* ---- the village: breeze, and now and then a small bird or a cricket. Designed, not recorded. ---- */
+  private air: { stop: () => void } | null = null;
+  ambience(on: boolean, night = false) {
+    if (!on || !this.ctx) {
+      this.air?.stop();
+      this.air = null;
+      return;
+    }
+    if (this.air || !this.ok()) return;
+    const c = this.ctx,
+      n = c.createBufferSource(),
+      f = c.createBiquadFilter(),
+      g = c.createGain(),
+      lfo = c.createOscillator(),
+      depth = c.createGain();
+    n.buffer = this.noise;
+    n.loop = true;
+    f.type = 'lowpass';
+    f.frequency.value = night ? 320 : 460;
+    g.gain.value = 0;
+    g.gain.setTargetAtTime(0.055, c.currentTime, 1.2);
+    lfo.frequency.value = 0.09;
+    depth.gain.value = 0.022;
+    lfo.connect(depth).connect(g.gain);
+    n.connect(f).connect(g).connect(this.bus.ambience);
+    n.start();
+    lfo.start();
+    const call = () => {
+      if (!this.ok() || document.hidden) return;
+      const t = c.currentTime,
+        pan = Math.random() * 1.2 - 0.6;
+      this.on('ambience', () => {
+        if (night) for (let i = 0; i < 9; i++) this.tone(4300, 4250, 0.022, 0.035, 'sine', { at: t + i * 0.045, pan });
+        else {
+          const base = 2300 + Math.random() * 900,
+            k = 2 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < k; i++) this.tone(base, base * (i % 2 ? 0.8 : 1.25), 0.09, 0.05, 'sine', { at: t + i * 0.15, pan });
+        }
+      });
+    };
+    const timer = window.setInterval(() => Math.random() < (night ? 0.5 : 0.3) && call(), 2600);
+    this.air = {
+      stop: () => {
+        window.clearInterval(timer);
+        g.gain.cancelScheduledValues(c.currentTime);
+        g.gain.setTargetAtTime(0, c.currentTime, 0.12);
+        n.stop(c.currentTime + 0.7);
+        lfo.stop(c.currentTime + 0.7);
+      },
+    };
+  }
   get now() {
     return this.ctx && this.ctx.state === 'running' ? this.ctx.currentTime : null;
   }
@@ -61,8 +157,8 @@ class AudioEngine {
     if (o.pan) {
       const p = c.createStereoPanner();
       p.pan.value = Math.max(-0.6, Math.min(0.6, o.pan));
-      g.connect(p).connect(bus ?? this.master);
-    } else g.connect(bus ?? this.master);
+      g.connect(p).connect(bus ?? this.bus[this.route]);
+    } else g.connect(bus ?? this.bus[this.route]);
     return g;
   }
   private ok() {
@@ -121,21 +217,40 @@ class AudioEngine {
     n.stop(t + dur + 0.02);
   }
   tap() {
-    if (this.ok()) {
-      this.tone(420, 300, 0.05, 0.1, 'sine', {});
-    }
+    if (this.ok()) this.on('interface', () => this.tone(420 + Math.random() * 30, 300, 0.05, 0.1, 'sine', {}));
+  }
+  /** A small open metal ring. A designed interaction sound, not a recording or claim of a Khmer instrument. */
+  ring(o: Opt = {}) {
+    if (!this.ok()) return;
+    this.on('interface', () =>
+      [1, 2.74, 5.38].forEach((k, i) => {
+        this.tone(1180 * k, 1178 * k, [0.9, 0.5, 0.22][i], [0.075, 0.035, 0.016][i], 'sine', o);
+        if (!i) this.tone(1187, 1185, 0.85, 0.05, 'sine', o);
+      }),
+    );
+  }
+  /** The same ring, damped straight away: back, close, cancel. */
+  damp(o: Opt = {}) {
+    if (!this.ok()) return;
+    this.on('interface', () => {
+      this.tone(1180, 1120, 0.07, 0.08, 'sine', o);
+      this.tone(3230, 3000, 0.03, 0.03, 'sine', o);
+    });
   }
   cloth(o: Opt = {}) {
     if (!this.ok()) return;
     const t = this.ctx!.currentTime;
-    for (let i = 0; i < 5; i++) this.hiss(1500 - i * 130, 0.8, 0.07, 0.2 * (1 - i * 0.14), { ...o, at: t + i * 0.055 });
+    const k = 0.88 + Math.random() * 0.26;
+    for (let i = 0; i < 5; i++) this.hiss((1500 - i * 130) * k, 0.8, 0.07, 0.2 * (1 - i * 0.14), { ...o, at: t + i * 0.055 });
   }
   whoosh(o: Opt = {}) {
-    if (this.ok()) this.hiss(500, 0.9, 0.32, 0.3, o, 'bandpass', 1500, 0.07);
+    if (this.ok())
+      this.hiss(460 + Math.random() * 90, 0.9, 0.28 + Math.random() * 0.08, 0.3, o, 'bandpass', 1400 + Math.random() * 260, 0.07);
   }
   thump(o: Opt = {}) {
     if (this.ok()) {
-      this.tone(150, 62, 0.16, 0.55, 'sine', o);
+      const k = 0.92 + Math.random() * 0.16;
+      this.tone(150 * k, 62 * k, 0.16, 0.55, 'sine', o);
       this.hiss(900, 0.7, 0.09, 0.28, o);
     }
   }
@@ -160,7 +275,7 @@ class AudioEngine {
   }
   shell(pitch = 0, o: Opt = {}, bus?: AudioNode) {
     if (!this.ok()) return;
-    const r = 2 ** (pitch / 12);
+    const r = 2 ** (pitch / 12) * (0.985 + Math.random() * 0.03);
     this.tone(560 * r, 520 * r, 0.11, 0.42, 'sine', o, bus);
     this.tone(1130 * r, 1050 * r, 0.06, 0.22, 'sine', o, bus);
     this.tone(1740 * r, 1690 * r, 0.03, 0.12, 'triangle', o, bus);
@@ -168,7 +283,9 @@ class AudioEngine {
   }
   drum(o: Opt = {}, bus?: AudioNode) {
     if (this.ok()) {
-      this.tone(145, 58, 0.26, 0.6, 'sine', o, bus);
+      const k = 1 + (Math.random() - 0.5) * 0.05;
+      this.tone(148 * k, 60 * k, 0.28, 0.6, 'sine', o, bus);
+      this.tone(296 * k, 190 * k, 0.09, 0.16, 'sine', o, bus);
       this.hiss(420, 0.8, 0.05, 0.16, o, 'lowpass', 200, 0.002, bus);
     }
   }
@@ -177,6 +294,9 @@ class AudioEngine {
   }
   claps(n = 26, len = 1.1, o: Opt = {}) {
     if (!this.ok()) return;
+    this.on('crowd', () => this.applause(n, len, o));
+  }
+  private applause(n: number, len: number, o: Opt) {
     const t = this.ctx!.currentTime;
     for (let i = 0; i < n; i++)
       this.hiss(900 + Math.random() * 1100, 1.3, 0.035, 0.1 + Math.random() * 0.1, {
@@ -186,9 +306,45 @@ class AudioEngine {
       });
   }
   step(o: Opt = {}) {
-    if (this.ok()) {
-      this.hiss(320, 0.8, 0.06, 0.2, o, 'lowpass', 160);
-    }
+    if (this.ok()) this.hiss(280 + Math.random() * 110, 0.8, 0.05 + Math.random() * 0.025, 0.2, o, 'lowpass', 160);
+  }
+  jump() {
+    if (this.ok()) this.hiss(420, 0.9, 0.14, 0.16, {}, 'bandpass', 900);
+  }
+  /** A friend notices you: two soft wooden taps. */
+  hello() {
+    if (!this.ok()) return;
+    const t = this.ctx!.currentTime;
+    this.shell(3, { v: 0.35, at: t });
+    this.shell(8, { v: 0.4, at: t + 0.12 });
+  }
+  /** Scarf on dry ground, nothing like a catch. */
+  private flop(o: Opt = {}) {
+    this.hiss(520, 0.6, 0.11, 0.3, o, 'lowpass', 180);
+    this.hiss(1600, 0.8, 0.05, 0.08, o);
+  }
+  /** One half of a dry shell set down on earth. */
+  private earth(pitch: number, o: Opt = {}) {
+    const k = 2 ** (pitch / 12);
+    this.tone(330 * k, 230 * k, 0.07, 0.3, 'sine', o);
+    this.hiss(700 * k, 1.2, 0.05, 0.26, o, 'bandpass', 380);
+  }
+  /** Three short answers from a group: breathy, pitched, no words. */
+  private answer(o: Opt = {}) {
+    const t = this.ctx!.currentTime;
+    this.on('crowd', () => {
+      for (let i = 0; i < 6; i++)
+        this.hiss(
+          520 + i * 60,
+          5,
+          0.2,
+          0.2,
+          { ...o, at: t + 0.34 + Math.random() * 0.03, pan: i / 5 - 0.5 },
+          'bandpass',
+          430 + i * 50,
+          0.03,
+        );
+    });
   }
   /** Short pentatonic pluck for results. Original figure. */
   chime(win: boolean) {
@@ -223,11 +379,12 @@ class AudioEngine {
     if (!this.ctx) return;
     this.beatBus.disconnect();
     this.beatBus = this.ctx.createGain();
-    this.beatBus.connect(this.master);
+    this.beatBus.connect(this.bus.effects);
   }
 
   events(mode: GameModeId, ev: GameEvent[], quiet: number) {
     if (!this.ok()) return;
+    if (ev.some((e) => ['drum', 'call', 'chant', 'tell', 'crouch', 'telegraph', 'launch'].includes(e.type))) this.duck();
     const o = (e: GameEvent, v = 1): Opt => ({ v: v * quiet, pan: e.x === undefined ? 0 : e.x / 9 });
     for (const e of ev)
       switch (e.type) {
@@ -251,13 +408,33 @@ class AudioEngine {
           this.claps(14, 0.8, { v: 0.9 * quiet });
           break;
         case 'bounce':
-          this.step(o(e, 1.2));
+          this.flop(o(e));
+          break;
+        case 'settle':
+          this.cloth(o(e, 0.35));
+          break;
+        case 'chant':
+          // a caller's drum and a group answer; the words are captions only, until a speaker approves a recording
+          this.drum({ v: 0.55 * quiet });
+          this.answer({ v: quiet });
+          break;
+        case 'brace':
+          for (let i = 0; i < 3; i++) this.step({ v: 0.8 * quiet, at: this.ctx!.currentTime + i * 0.12, pan: i * 0.4 - 0.4 });
+          this.rope({ v: 0.35 * quiet });
+          break;
+        case 'crouch':
+          this.hiss(700, 1, 0.1, 0.12, { v: quiet }, 'bandpass', 420);
+          break;
+        case 'raise':
+          this.hiss(1200, 0.8, 0.12, 0.2, { v: quiet }, 'bandpass', 2100, 0.03);
           break;
         case 'hands':
           this.hiss(1800, 1, 0.05, 0.1, { v: quiet });
           break;
         case 'knock':
-          if (mode === 'bos-angkunh') this.seed({ ...o(e, 0.5 + (e.v ?? 0.5) * 0.6), rate: 0.92 + Math.random() * 0.16 });
+          if (mode === 'kouh-traloak' && e.flag)
+            this.earth((e.i ?? 0) % 2 ? 2 : -1, { v: quiet, pan: (e.i ?? 0) % 2 ? 0.25 : -0.25 });
+          else if (mode === 'bos-angkunh') this.seed({ ...o(e, 0.5 + (e.v ?? 0.5) * 0.6), rate: 0.92 + Math.random() * 0.16 });
           else
             this.shell(mode === 'kouh-traloak' ? [0, 2, 5, 3, 7, 5, -2][e.i ?? 0] : 0, {
               v: (e.v ?? 1) * quiet,
@@ -265,7 +442,8 @@ class AudioEngine {
             });
           break;
         case 'rivalKnock':
-          this.shell(-5, { v: 0.22 * quiet, pan: 0.5 });
+          if (e.flag) this.earth(-5, { v: 0.22 * quiet, pan: 0.5 });
+          else this.shell(-5, { v: 0.22 * quiet, pan: 0.5 });
           break;
         case 'wobble':
         case 'stray':

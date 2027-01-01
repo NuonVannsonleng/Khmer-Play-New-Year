@@ -58,10 +58,11 @@ export class World {
   private dustI = 0;
   private confetti!: THREE.InstancedMesh;
   private confP: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Vector3; t: number }[] = [];
-  private foliage: THREE.InstancedMesh | null = null;
+  private foliage: { mesh: THREE.InstancedMesh; n: number }[] = [];
+  /** the half of the village behind the match cameras, drawn only while walking */ private front = new THREE.Group();
+  private frontLoad: Promise<void> | null = null;
   private m4 = new THREE.Matrix4();
   private o3 = new THREE.Object3D();
-  private foliageCount = 0;
   reduced = false;
 
   constructor(
@@ -84,10 +85,36 @@ export class World {
     this.setQuality(quality);
   }
   async load() {
+    await this.half('courtyard', 'foliage', this.group);
+  }
+  /** The rest of the village arrives the first time someone walks around. */
+  village() {
+    this.front.visible = false;
+    this.group.add(this.front);
+    return (this.frontLoad ??= this.half('village', 'village-foliage', this.front)
+      .then(() => {
+        // the same distant tree line, turned, so the horizon closes all the way round
+        const far = this.group.getObjectByName('far') as THREE.Mesh | undefined;
+        if (far)
+          for (const a of [Math.PI / 2, Math.PI, -Math.PI / 2]) {
+            const m = new THREE.Mesh(far.geometry, far.material);
+            m.rotation.y = a;
+            this.front.add(m);
+          }
+      })
+      .catch((e) => {
+        this.frontLoad = null;
+        throw e;
+      }));
+  }
+  showVillage(on: boolean) {
+    this.front.visible = on;
+  }
+  private async half(model: string, leaves: string, into: THREE.Group) {
     const [g, fj] = await Promise.all([
-      loadGlb('courtyard'),
-      fetch('/models/foliage.json').then((r) => {
-        if (!r.ok) throw new Error(`foliage ${r.status}`);
+      loadGlb(model),
+      fetch(`/models/${leaves}.json`).then((r) => {
+        if (!r.ok) throw new Error(`${leaves} ${r.status}`);
         return r.json() as Promise<{ stride: number; clusters: number[] }>;
       }),
     ]);
@@ -127,8 +154,8 @@ export class World {
         m.material = mat;
       }
     });
-    this.group.add(o);
-    this.buildFoliage(fj.clusters);
+    into.add(o);
+    this.buildFoliage(fj.clusters, into);
   }
   private sway(s: { uniforms: Record<string, unknown>; vertexShader: string }, amp: number, instanced = false) {
     Object.assign(s.uniforms, this.uniforms);
@@ -177,7 +204,7 @@ export class World {
           `
         float r = length(vW * vec2(.86, 1.05) - vec2(0., .6)); float e = fbm(vW * .55) * 2.6; float lane = 1. - smoothstep(1.1, 1.9, abs(vW.x + .6 + sin(vW.y*.16)*1.2) + fbm(vW*1.3)*.5); float clay = max(1. - smoothstep(9.4, 11.4, r + e), lane * step(vW.y, -4.));
         float g1 = fbm(vW * .9), g2 = n2(vW * 9.), g3 = n2(vW * 42.); vec3 dirt = mix(vec3(.46,.165,.066), vec3(.64,.28,.13), g1); dirt = mix(dirt, vec3(.56,.245,.118), .5); dirt *= .9 + .16 * g2 + .09 * (g3 - .5); float scuff = smoothstep(.62, .7, n2(vW * vec2(2.4, 3.3) + 17.)) * .1; dirt *= 1. - scuff; float peb = step(.994, h21(floor(vW * 34.))) * smoothstep(0.,40., 60. - r*3.); dirt = mix(dirt, dirt * 1.3 + .03, peb * .35);
-        vec3 grass = mix(vec3(.17,.245,.045), vec3(.33,.36,.085), fbm(vW * 1.7)); float fz = smoothstep(-10.6, -12.4, vW.y); vec3 rice = mix(vec3(.38,.44,.085), vec3(.62,.56,.13), fbm(vW * vec2(.16,.5)) ); rice *= .9 + .14 * sin(vW.y * 5.2 + n2(vW*2.)*2.); grass = mix(grass, rice, fz); diffuseColor.rgb = mix(grass * (.82 + .3 * g2), dirt, clay);
+        vec3 grass = mix(vec3(.17,.245,.045), vec3(.33,.36,.085), fbm(vW * 1.7)); float fz = max(smoothstep(-10.6, -12.4, vW.y), max(smoothstep(17., 19., vW.y), smoothstep(17., 19., abs(vW.x)))); vec3 rice = mix(vec3(.38,.44,.085), vec3(.62,.56,.13), fbm(vW * vec2(.16,.5)) ); rice *= .9 + .14 * sin(vW.y * 5.2 + n2(vW*2.)*2.); grass = mix(grass, rice, fz); diffuseColor.rgb = mix(grass * (.82 + .3 * g2), dirt, clay);
         float a = texture2D(uAo, vec2(vW.x, -vW.y) / 30. + .5).r; vec2 ed = smoothstep(vec2(15.), vec2(13.), abs(vW)); diffuseColor.rgb *= mix(1., a, ed.x * ed.y);`,
         );
     };
@@ -186,7 +213,7 @@ export class World {
     this.group.add(g);
     this.disposables.push(g.geometry, mat, ao);
   }
-  private buildFoliage(data: number[]) {
+  private buildFoliage(data: number[], into: THREE.Group) {
     const pos: number[] = [],
       nor: number[] = [],
       col: number[] = [],
@@ -264,9 +291,8 @@ export class World {
     });
     im.castShadow = im.receiveShadow = true;
     im.frustumCulled = false;
-    this.foliage = im;
-    this.foliageCount = n;
-    this.group.add(im);
+    this.foliage.push({ mesh: im, n });
+    into.add(im);
     this.disposables.push(g, mat);
     this.setQuality(this.quality);
   }
@@ -404,7 +430,11 @@ export class World {
   }
   focusShadow(x: number, z: number, radius: number) {
     const s = this.sun,
-      c = s.shadow.camera;
+      c = s.shadow.camera,
+      texel = (radius * 2) / s.shadow.mapSize.x;
+    // whole texels only, so edges do not shimmer while the focus follows a walker
+    x = Math.round(x / texel / 8) * texel * 8;
+    z = Math.round(z / texel / 8) * texel * 8;
     s.target.position.set(x, 0, z);
     s.position.set(x - 6.2, 10.5, z + 5.6);
     c.left = c.bottom = -radius;
@@ -488,9 +518,9 @@ export class World {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
-    if (this.foliage) {
-      this.foliage.count = Math.round(this.foliageCount * (q === 'high' ? 1 : q === 'medium' ? 0.6 : 0.4));
-      this.foliage.castShadow = q === 'high'; // the solid crown underneath still casts one
+    for (const f of this.foliage) {
+      f.mesh.count = Math.round(f.n * (q === 'high' ? 1 : q === 'medium' ? 0.6 : 0.4));
+      f.mesh.castShadow = q === 'high'; // the solid crown underneath still casts one
     }
   }
   update(dt: number) {

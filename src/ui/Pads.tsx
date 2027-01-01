@@ -8,7 +8,7 @@ import { usePrefs } from '@/store/prefs';
 import { getDirector, session, useSession } from '@/store/session';
 import { Face } from './Dialog';
 import { Icon, type IconName } from './Icon';
-import { useFrameSync, useT } from './hooks';
+import { useFrameSync, useMedia, useT } from './hooks';
 
 /** Press and release reach the game with the moment they happened. Works for touch, mouse, and a focused key press. */
 export function Pad({
@@ -18,6 +18,7 @@ export function Pad({
   hint,
   main,
   big,
+  round,
   className = '',
   disabled,
   onSet,
@@ -28,6 +29,7 @@ export function Pad({
   hint?: string;
   main?: boolean;
   big?: boolean;
+  /** a large round thumb button on touch screens */ round?: boolean;
   className?: string;
   disabled?: boolean;
   onSet?: (on: boolean) => void;
@@ -47,7 +49,7 @@ export function Pad({
       disabled={disabled}
       data-on={on}
       data-pad={k}
-      className={`pad ${main ? 'pad-main' : ''} ${big ? 'pad-big' : ''} ${className}`}
+      className={`pad ${main ? 'pad-main' : ''} ${big ? 'pad-big' : ''} ${round ? 'pad-round' : ''} ${className}`}
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (e.button > 0) return;
@@ -69,7 +71,7 @@ export function Pad({
       }}
       onBlur={(e) => go(false, e.timeStamp)}
     >
-      {icon && <Icon n={icon} size={big ? 28 : 24} />}
+      {icon && <Icon n={icon} size={big ? 34 : 28} />}
       <span>{label}</span>
       {hint && <kbd aria-hidden>{hint}</kbd>}
     </button>
@@ -210,6 +212,16 @@ function Sliders({ bos }: { bos: boolean }) {
     </div>
   );
 }
+/** Left and right, side by side under one thumb. */
+function Two({ off }: { off: boolean }) {
+  const t = useT();
+  return (
+    <div className="flex gap-2">
+      <Pad k="left" disabled={off} icon="left" label={t('pad.left')} hint="A" className="pad-dir" />
+      <Pad k="right" disabled={off} icon="right" label={t('pad.right')} hint="D" className="pad-dir" />
+    </div>
+  );
+}
 const CHOICE =
   'choice hud-card flex min-h-16 flex-1 flex-col items-center justify-center gap-1.5 px-3 py-3 text-center font-semibold transition-transform active:translate-y-0.5 hover:border-struct';
 export function Pads({ hud }: { hud: Hud }) {
@@ -217,7 +229,8 @@ export function Pads({ hud }: { hud: Hud }) {
     input = useSession((s) => s.input),
     cfg = useSession((s) => s.cfg)!,
     always = usePrefs((s) => s.pads === 'always'),
-    touch = input === 'touch' || always,
+    narrow = useMedia('(max-width: 600px)'),
+    touch = input === 'touch' || always || narrow,
     off = !hud.enabled;
   const s = hud.scheme,
     choose = (i: number) => session.send({ t: 'choose', i });
@@ -227,6 +240,15 @@ export function Pads({ hud }: { hud: Hud }) {
         {i}
       </kbd>
     );
+  const look = (
+    <Pad
+      k="alt"
+      disabled={off}
+      icon="eye"
+      label={t('pad.camera')}
+      onSet={(on) => session.send({ t: 'set', name: 'look', v: on ? 1 : 0 })}
+    />
+  );
   const body = (() => {
     switch (s) {
       case 'aim':
@@ -246,8 +268,49 @@ export function Pads({ hud }: { hud: Hud }) {
         );
       case 'catch':
         return (
+          <Row wide={touch}>
+            <Two off={off} />
+            <Pad k="act" main big round disabled={off} icon="hand" label={t('pad.catch')} hint="Space" />
+          </Row>
+        );
+      case 'throw':
+        return (
+          <Row wide={touch}>
+            <Two off={off} />
+            <Pad k="act" main big round disabled={off} icon="up" label={t('pad.throwNow')} hint="Space" />
+          </Row>
+        );
+      case 'dodge':
+        return (
+          <Row wide={touch}>
+            <Pad k="left" big disabled={off} icon="left" label={t('pad.left')} hint="A" />
+            <Pad k="right" big disabled={off} icon="right" label={t('pad.right')} hint="D" />
+          </Row>
+        );
+      case 'tug':
+        return (
+          <Row wide={touch}>
+            <Pad k="left" big main disabled={off} icon="left" label={t('pad.pull')} hint="A" />
+            <Pad k="right" big main disabled={off} icon="right" label={t('pad.pull')} hint="D" />
+          </Row>
+        );
+      case 'sit':
+        return (
           <Row>
-            <Pad k="act" main big disabled={off} icon="hand" label={t('pad.catch')} hint="Space" />
+            <Pad k="act" main big disabled={off} icon="foot" label={t('pad.chase')} hint="Space" className="pad-wide" />
+          </Row>
+        );
+      case 'circleJump':
+        return (
+          <Row wide={touch}>
+            <Two off={off} />
+            <Pad k="act" main big round disabled={off} icon="up" label={t('pad.jump')} hint="Space" />
+          </Row>
+        );
+      case 'guard':
+        return (
+          <Row>
+            <Pad k="act" main big disabled={off} icon="hand" label={t('pad.raise')} hint="Space" className="pad-wide" />
           </Row>
         );
       case 'flick':
@@ -256,18 +319,14 @@ export function Pads({ hud }: { hud: Hud }) {
             <PowerBar />
             {touch && !off && <p className="hint hud-card px-3 py-1 text-center text-sm">{t('pad.drag')}</p>}
             {always && !off && <Sliders bos />}
-            <Row>
-              <Pad k="left" disabled={off} icon="left" label={t('pad.left')} hint="A" />
-              <Pad k="act" main big disabled={off} label={t('pad.holdFlick')} hint="Space" />
-              <Pad k="right" disabled={off} icon="right" label={t('pad.right')} hint="D" />
-              <Pad
-                k="alt"
-                disabled={off}
-                icon="eye"
-                label={t('pad.camera')}
-                onSet={(on) => session.send({ t: 'set', name: 'look', v: on ? 1 : 0 })}
-              />
-            </Row>
+            <div className={touch ? 'flick-pads' : 'contents'}>
+              {touch && look}
+              <Row wide={touch}>
+                <Two off={off} />
+                <Pad k="act" main big round disabled={off} icon="up" label={t('pad.holdFlick')} hint="Space" />
+                {!touch && look}
+              </Row>
+            </div>
           </>
         );
       case 'pull':
@@ -292,16 +351,40 @@ export function Pads({ hud }: { hud: Hud }) {
             <Pad k="right" big main disabled={off} icon="foot" label={t('pad.right')} hint="D" />
           </Row>
         );
+      case 'hunt':
       case 'stick':
         return touch ? (
           <Row wide>
             <Stick label={t('pad.stick')} />
-            <Pad k="act" main big disabled={off} icon="shield" label={t('pad.block')} />
+            <Pad
+              k="act"
+              main
+              big
+              round
+              disabled={off}
+              icon={s === 'hunt' ? 'foot' : 'shield'}
+              label={t(s === 'hunt' ? 'pad.dash' : 'pad.block')}
+            />
           </Row>
         ) : (
           <Row>
-            <span className="hud-card flex min-h-16 items-center px-4 text-sm font-medium">W A S D / ← ↑ ↓ →</span>
-            <Pad k="act" main big disabled={off} icon="shield" label={t('pad.block')} hint="Space" />
+            <span className="hud-card flex min-h-[84px] items-center gap-1.5 px-4 font-semibold">
+              {['W', 'A', 'S', 'D'].map((x) => (
+                <kbd key={x} className="key">
+                  {x}
+                </kbd>
+              ))}
+              <span className="ml-1.5">{t('pad.move')}</span>
+            </span>
+            <Pad
+              k="act"
+              main
+              big
+              disabled={off}
+              icon={s === 'hunt' ? 'foot' : 'shield'}
+              label={t(s === 'hunt' ? 'pad.dash' : 'pad.block')}
+              hint="Space"
+            />
           </Row>
         );
       case 'jump':

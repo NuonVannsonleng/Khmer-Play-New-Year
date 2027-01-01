@@ -86,6 +86,21 @@ export function clapChart(d: Difficulty): Chart {
   });
   return { notes, end: t - 0.6, scored: notes.filter((n) => !n.practice).length, phrases };
 }
+/** One slow try, then the same seven places twice at a single steady pace. Accuracy is the score. */
+export function classicChart(d: Difficulty): Chart {
+  const beat = 60 / { easy: 60, normal: 72, hard: 86 }[d],
+    notes: Note[] = [],
+    phrases: Chart['phrases'] = [];
+  let id = 0,
+    t = 1.8;
+  for (let p = 0; p < 3; p++) {
+    const b = p ? beat : 60 / 50;
+    phrases.push({ t, beat: b });
+    for (let i = 0; i < 7; i++) notes.push({ id: id++, t: t + i * b, lane: 0, practice: p === 0, phrase: p, pos: i });
+    t += 9 * b;
+  }
+  return { notes, end: t - 1, scored: 14, phrases };
+}
 export interface Played {
   t: number;
   id: number;

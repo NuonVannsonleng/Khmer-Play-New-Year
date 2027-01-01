@@ -1,0 +1,381 @@
+{
+  "version": 2,
+  "author": "Made for Khmer Play: New Year, in code",
+  "rights": "Original. No samples, recordings, voices or borrowed melodies",
+  "source": "src/audio/engine.ts",
+  "approval": "Not yet heard by a Khmer musician or fluent speaker. None of these is offered as the sound of a named Khmer instrument",
+  "voice": "The voice channel is empty. Calls are captions until a fluent speaker approves and records them",
+  "buses": ["interface", "effects", "crowd", "ambience", "voice"],
+  "cues": [
+    {
+      "id": "ui.tap",
+      "event": "any small control",
+      "recipe": "Short sine 420→300 Hz",
+      "ms": 50,
+      "variants": "random ±7% pitch",
+      "bus": "interface",
+      "gain": 0.1,
+      "status": "in the game"
+    },
+    {
+      "id": "ui.ring",
+      "event": "main button",
+      "recipe": "Open ring: partials at 1, 2.74 and 5.38 times 1180 Hz with a slow beat",
+      "ms": 900,
+      "variants": "1",
+      "bus": "interface",
+      "gain": 0.075,
+      "status": "in the game"
+    },
+    {
+      "id": "ui.damp",
+      "event": "back, close",
+      "recipe": "The same ring, damped after 70 ms",
+      "ms": 70,
+      "variants": "1",
+      "bus": "interface",
+      "gain": 0.08,
+      "status": "in the game"
+    },
+    {
+      "id": "village.breeze",
+      "event": "standing in the village or a game",
+      "recipe": "Low-passed noise, slow swell",
+      "ms": "loop",
+      "variants": "day / night filter",
+      "bus": "ambience",
+      "gain": 0.055,
+      "status": "in the game"
+    },
+    {
+      "id": "village.bird",
+      "event": "now and then, by day",
+      "recipe": "Two to four short sine notes",
+      "ms": 600,
+      "variants": "random pitch, 2–4 notes, pan",
+      "bus": "ambience",
+      "gain": 0.05,
+      "status": "in the game"
+    },
+    {
+      "id": "village.cricket",
+      "event": "now and then, at night",
+      "recipe": "Nine 22 ms sine clicks at 4.3 kHz",
+      "ms": 400,
+      "variants": "random pan",
+      "bus": "ambience",
+      "gain": 0.035,
+      "status": "in the game"
+    },
+    {
+      "id": "village.hello",
+      "event": "a friend notices you",
+      "recipe": "Two soft shell knocks",
+      "ms": 240,
+      "variants": "random pitch",
+      "bus": "effects",
+      "gain": 0.4,
+      "status": "in the game"
+    },
+    {
+      "id": "chhoung.swish",
+      "event": "launch",
+      "recipe": "Band-passed noise sweep plus cloth flutter",
+      "ms": 320,
+      "variants": "random filter and length",
+      "bus": "effects",
+      "gain": 0.3,
+      "status": "in the game"
+    },
+    {
+      "id": "chhoung.catch",
+      "event": "catch",
+      "recipe": "Low padded thump plus cloth",
+      "ms": 160,
+      "variants": "random pitch",
+      "bus": "effects",
+      "gain": 0.55,
+      "status": "in the game"
+    },
+    {
+      "id": "chhoung.flop",
+      "event": "bounce",
+      "recipe": "Low dull noise on dry earth; deliberately unlike a catch",
+      "ms": 110,
+      "variants": "random start in noise",
+      "bus": "effects",
+      "gain": 0.3,
+      "status": "in the game"
+    },
+    {
+      "id": "chhoung.tag",
+      "event": "tag",
+      "recipe": "Thump and a few claps",
+      "ms": 160,
+      "variants": "random pitch",
+      "bus": "effects",
+      "gain": 0.55,
+      "status": "in the game"
+    },
+    {
+      "id": "angkunh.flick",
+      "event": "launch",
+      "recipe": "Short noise sweep",
+      "ms": 300,
+      "variants": "random filter",
+      "bus": "effects",
+      "gain": 0.15,
+      "status": "in the game"
+    },
+    {
+      "id": "angkunh.knock",
+      "event": "knock",
+      "recipe": "Two dry partials and a click; louder with impact speed",
+      "ms": 45,
+      "variants": "rate 0.92–1.08",
+      "bus": "effects",
+      "gain": 0.32,
+      "status": "in the game"
+    },
+    {
+      "id": "angkunh.tip",
+      "event": "tip",
+      "recipe": "The same, lower",
+      "ms": 45,
+      "variants": "random",
+      "bus": "effects",
+      "gain": 0.3,
+      "status": "in the game"
+    },
+    {
+      "id": "angkunh.skip",
+      "event": "skip",
+      "recipe": "Muted tick on earth",
+      "ms": 60,
+      "variants": "random start",
+      "bus": "effects",
+      "gain": 0.24,
+      "status": "in the game"
+    },
+    {
+      "id": "rope.call",
+      "event": "chant",
+      "recipe": "One drum stroke and a breathy, wordless group answer",
+      "ms": 550,
+      "variants": "random drum pitch",
+      "bus": "effects, crowd",
+      "gain": 0.55,
+      "status": "in the game"
+    },
+    {
+      "id": "rope.start",
+      "event": "drum",
+      "recipe": "Skin-drum stroke, 148→60 Hz",
+      "ms": 280,
+      "variants": "random ±2.5% pitch",
+      "bus": "effects",
+      "gain": 0.6,
+      "status": "in the game"
+    },
+    {
+      "id": "rope.brace",
+      "event": "brace",
+      "recipe": "Three heel scuffs and a creak",
+      "ms": 360,
+      "variants": "random",
+      "bus": "effects",
+      "gain": 0.3,
+      "status": "in the game"
+    },
+    {
+      "id": "rope.creak",
+      "event": "pull",
+      "recipe": "Four narrow noise grains",
+      "ms": 120,
+      "variants": "random start",
+      "bus": "effects",
+      "gain": 0.42,
+      "status": "in the game"
+    },
+    {
+      "id": "rope.slip",
+      "event": "slip, stumble",
+      "recipe": "Falling band-passed noise",
+      "ms": 140,
+      "variants": "random start",
+      "bus": "effects",
+      "gain": 0.24,
+      "status": "in the game"
+    },
+    {
+      "id": "kanseng.cloth",
+      "event": "drop",
+      "recipe": "Quiet cloth, heard only by the person who drops it. The opposite case, a cloth left behind the player, makes no sound",
+      "ms": 280,
+      "variants": "random filter",
+      "bus": "effects",
+      "gain": 0.1,
+      "status": "in the game"
+    },
+    {
+      "id": "kanseng.notice",
+      "event": "notice",
+      "recipe": "Short rising tone",
+      "ms": 140,
+      "variants": "1",
+      "bus": "effects",
+      "gain": 0.22,
+      "status": "in the game"
+    },
+    {
+      "id": "step",
+      "event": "step, land, stepped",
+      "recipe": "Low noise tap",
+      "ms": 60,
+      "variants": "random filter and length",
+      "bus": "effects",
+      "gain": 0.2,
+      "status": "in the game"
+    },
+    {
+      "id": "khlaeng.telegraph",
+      "event": "telegraph",
+      "recipe": "Rising breath of noise",
+      "ms": 200,
+      "variants": "1",
+      "bus": "effects",
+      "gain": 0.14,
+      "status": "in the game"
+    },
+    {
+      "id": "khlaeng.dash",
+      "event": "dash",
+      "recipe": "Noise sweep",
+      "ms": 320,
+      "variants": "random",
+      "bus": "effects",
+      "gain": 0.27,
+      "status": "in the game"
+    },
+    {
+      "id": "khlaeng.block",
+      "event": "block, blocked",
+      "recipe": "Cloth tick, then thump and claps",
+      "ms": 160,
+      "variants": "random",
+      "bus": "effects",
+      "gain": 0.5,
+      "status": "in the game"
+    },
+    {
+      "id": "king.murmur",
+      "event": "whisper",
+      "recipe": "Four soft noise puffs, the same for every secret",
+      "ms": 700,
+      "variants": "1, on purpose",
+      "bus": "effects",
+      "gain": 0.05,
+      "status": "in the game"
+    },
+    {
+      "id": "king.reveal",
+      "event": "match, nomatch",
+      "recipe": "Drum with long or short applause",
+      "ms": 1000,
+      "variants": "random claps",
+      "bus": "effects, crowd",
+      "gain": 0.48,
+      "status": "in the game"
+    },
+    {
+      "id": "shell.knock",
+      "event": "knock",
+      "recipe": "Three hollow partials and a click. One per strike, tuned to the seven positions",
+      "ms": 110,
+      "variants": "random ±1.5% pitch",
+      "bus": "effects",
+      "gain": 0.42,
+      "status": "in the game"
+    },
+    {
+      "id": "shell.earth",
+      "event": "knock (race)",
+      "recipe": "Lower, duller: a shell set on earth",
+      "ms": 70,
+      "variants": "left and right pitch",
+      "bus": "effects",
+      "gain": 0.3,
+      "status": "in the game"
+    },
+    {
+      "id": "beat.drum",
+      "event": "beat",
+      "recipe": "Drum and tick placed on the audio clock about 140 ms ahead",
+      "ms": 280,
+      "variants": "random ±2.5% pitch",
+      "bus": "effects",
+      "gain": 0.33,
+      "status": "in the game"
+    },
+    {
+      "id": "trap.crouch",
+      "event": "crouch",
+      "recipe": "Cloth rustle before a jump",
+      "ms": 100,
+      "variants": "random start",
+      "bus": "effects",
+      "gain": 0.12,
+      "status": "in the game"
+    },
+    {
+      "id": "trap.raise",
+      "event": "tell, raise",
+      "recipe": "Sleeve rustle when arms lift",
+      "ms": 120,
+      "variants": "1",
+      "bus": "effects",
+      "gain": 0.2,
+      "status": "in the game"
+    },
+    {
+      "id": "trap.jump",
+      "event": "jump",
+      "recipe": "Short upward noise",
+      "ms": 140,
+      "variants": "random start",
+      "bus": "effects",
+      "gain": 0.2,
+      "status": "in the game"
+    },
+    {
+      "id": "trap.touch",
+      "event": "touch, tail, tagged",
+      "recipe": "Soft thump",
+      "ms": 160,
+      "variants": "random pitch",
+      "bus": "effects",
+      "gain": 0.33,
+      "status": "in the game"
+    },
+    {
+      "id": "crowd.claps",
+      "event": "good moments",
+      "recipe": "8 to 26 separate clap grains",
+      "ms": 1100,
+      "variants": "every clap random",
+      "bus": "crowd",
+      "gain": 0.2,
+      "status": "in the game"
+    },
+    {
+      "id": "result",
+      "event": "end of a match",
+      "recipe": "Original six-note pluck, or four falling notes",
+      "ms": 900,
+      "variants": "win / other",
+      "bus": "effects",
+      "gain": 0.18,
+      "status": "in the game"
+    }
+  ]
+}

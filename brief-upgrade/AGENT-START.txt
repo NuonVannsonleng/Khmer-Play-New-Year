@@ -1,0 +1,1 @@
+Extract the ZIP. Complete 01-INDEPENDENT-RESEARCH.md first and save your findings before reading MASTER-PROMPT.md. Compare both investigations with the existing game. Use the photos and 3D concepts to improve all eight modes, bilingual UI, animation and original sound effects. Implement and test the changes. Report sources, local variants and unresolved questions.

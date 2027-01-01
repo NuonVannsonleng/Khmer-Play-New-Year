@@ -1,8 +1,8 @@
 # Khmer Play: New Year · ល្បែងប្រជាប្រិយខ្មែរ
 
-Eight Khmer New Year games in one 3D village courtyard, in English and Khmer. Play alone against a bot, or pass one phone or laptop between friends. Everything runs in the browser; nothing is sent anywhere.
+Eight Khmer New Year games in one 3D village, in English and Khmer. Pick a friend, walk around, step into a circle and play. Alone against a bot, or passing one phone or laptop between friends. Everything runs in the browser; nothing is sent anywhere.
 
-![The hub](docs/evidence/hub-desktop.jpg)
+![The village](docs/evidence/hub-join.jpg)
 
 ## Run it
 
@@ -15,36 +15,49 @@ npm run dev        # http://localhost:3210
 
 For the production version: `npm run build`, then `npm start`. Set `NEXT_PUBLIC_SITE_URL` before building if the page will be shared, so link previews find their picture.
 
+## Walking around
+
+|             | Computer                            | Phone                  |
+| ----------- | ----------------------------------- | ---------------------- |
+| Walk        | WASD or arrows, or click the ground | Slide your left thumb  |
+| Look        | Drag                                | Slide your right thumb |
+| Jump        | Space                               | Jump button            |
+| Join a game | Step into its circle, then E        | Step in, then tap Play |
+
+**All games** lists the eight and can walk you to one.
+
 ## The games and their keys
 
-Escape pauses. Every control also has an on-screen button. Chol Chhoung and Bos Angkunh offer a short practice the first time.
+Escape pauses. Every control also has an on-screen button. **Classic** follows one documented way of playing and is the default. **Arcade** keeps version 1, with timers, meters and combos.
 
-| Game                       | Goal                                                   | Keyboard                                                                      | Touch                                                 |
-| -------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Chol Chhoung ចោលឈូង         | Throw the knotted cloth past the catcher; catch theirs | A/D lane, W/S angle, hold and release Space. Defending: A/D move, Space catch | Drag back on the court and let go, or use the buttons |
-| Bos Angkunh បោះអង្គញ់        | Knock down five standing seeds in three flicks         | A/D turn, hold and release Space                                              | Drag back and let go                                  |
-| Teanh Proat ទាញព្រ័ត្រ        | Pull the ribbon over your line in 20 seconds           | Alternate A/D on the pulse, Space to surge                                    | Two big pads and Surge                                |
-| Leak Kanseng លាក់កន្សែង      | Drop the scarf unseen, then get back to the seat       | Shift tiptoe, Space drop, alternate A/D to sprint                             | Tiptoe, Drop, two sprint pads                         |
-| Chab Kon Khlaeng ចាប់កូនខ្លែង | Keep the last chick safe for 30 seconds                | WASD or arrows, Space block                                                   | Stick and Block                                       |
-| Sdaech Chong ស្ដេចចង់        | Guess who the other side will send                     | 1, 2, 3                                                                       | Tap a face                                            |
-| Kouh Traloak គោះត្រឡោក      | Step on the beat on coconut shells                     | A/D on the beat                                                               | Two pads                                              |
-| Lort Antaek លោតអន្ទាក់       | Jump the linked arms 18 times                          | Space                                                                         | Jump, or tap the court                                |
+| Game (Classic)             | Goal                                                      | Keyboard                                     |
+| -------------------------- | --------------------------------------------------------- | -------------------------------------------- |
+| Chol Chhoung ចោលឈូង         | Catch the high throw, then throw back and touch someone   | A/D move and aim, Space catch and throw      |
+| Bos Angkunh បោះអង្គញ់        | Side seeds first, the middle one last                     | A/D turn, hold and release Space             |
+| Teanh Proat ទាញព្រ័ត្រ        | Wait for the drum, then pull the ribbon over your line    | Alternate A and D on the beat                |
+| Leak Kanseng លាក់កន្សែង      | Hide the cloth and get home; sitting, notice it and chase | Shift tiptoe, Space drop or call, A/D to run |
+| Chab Kon Khlaeng ចាប់កូនខ្លែង | Guard the last chick, then catch the last chick           | WASD, Space block or dash                    |
+| Sdaech Chong ស្ដេចចង់        | Whisper who the other side will send                      | 1, 2, 3                                      |
+| Kouh Traloak គោះត្រឡោក      | Seven slow shell claps, or a race on corded shells        | Space, or alternate A and D                  |
+| Lort Antaek លោតអន្ទាក់       | Jump into the ring over low arms; then guard the ring     | A/D move, Space jump or raise arms           |
 
-Two variations sit inside their parent game: **King's Challenges** (Sdaech Chong; party prompts and votes for 2–6 people, or a memory game alone) and **Shell Claps** (Kouh Traloak).
+Also inside: **King's Challenges** (Sdaech Chong; 2–6 people) and **Shell Claps to the beat** (Kouh Traloak).
 
 ## What is in the repository
 
-| Path                                               | What it holds                                                                                                                       |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `src/games/<mode>/rules.ts`, `sim.ts`              | The rules, with no graphics in them. 60 steps a second, seeded, same result every time                                              |
-| `src/games/<mode>/scene.ts`                        | How that game looks: staging, acting, camera                                                                                        |
-| `src/games/core/loop.ts`                           | Turns display frames and key presses into fixed steps                                                                               |
-| `src/scene/`                                       | Characters, pose clips, hand and foot IK, cloth, the courtyard, the director                                                        |
-| `src/store/`, `src/audio/`, `src/ui/`, `src/i18n/` | Session and preferences, synthesized sound, interface, the two dictionaries                                                         |
-| `tools/`                                           | Generators for every mesh, plus the capture scripts                                                                                 |
-| `art/export/`                                      | The four leads as ordinary glTF files with 57 named animation clips each, for Blender and similar tools                             |
-| `tests/`                                           | Rule tests, browser checks and an autopilot that plays full matches with real key presses                                           |
-| `docs/`                                            | [Research](docs/research.md), [test report and known issues](docs/report.md), [credits](docs/credits.md), [evidence](docs/evidence) |
+| Path                                               | What it holds                                                                                                                                                                                                                                  |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/games/<mode>/rules.ts`, `sim.ts`              | The rules, with no graphics in them. 60 steps a second, seeded, same result every time                                                                                                                                                         |
+| `src/games/<mode>/classic.ts`, `race.ts`           | The Classic rules, where they differ enough to need their own file                                                                                                                                                                             |
+| `src/village/`, `src/scene/village.ts`             | Walking, collisions, circles, signs and the follow camera                                                                                                                                                                                      |
+| `src/games/<mode>/scene.ts`                        | How that game looks: staging, acting, camera                                                                                                                                                                                                   |
+| `src/games/core/loop.ts`                           | Turns display frames and key presses into fixed steps                                                                                                                                                                                          |
+| `src/scene/`                                       | Characters, pose clips, hand and foot IK, cloth, the courtyard, the director                                                                                                                                                                   |
+| `src/store/`, `src/audio/`, `src/ui/`, `src/i18n/` | Session and preferences, synthesized sound, interface, the two dictionaries                                                                                                                                                                    |
+| `tools/`                                           | Generators for every mesh, plus the capture scripts                                                                                                                                                                                            |
+| `art/export/`                                      | The four leads as ordinary glTF files with 58 named animation clips each, for Blender and similar tools                                                                                                                                        |
+| `tests/`                                           | Rule tests, browser checks and an autopilot that plays full matches with real key presses                                                                                                                                                      |
+| `docs/`                                            | [Research](docs/research.md), [rules audit](docs/rules-audit.md), [change log](docs/changes.md), [sound list](docs/sound-manifest.json), [test report and known issues](docs/report.md), [credits](docs/credits.md), [evidence](docs/evidence) |
 
 Characters and village are built by code: change `tools/character.ts` or `tools/world.ts`, then `npm run assets`. `npx tsx tools/bake-clips.ts` rewrites `art/export`.
 
@@ -58,6 +71,7 @@ npm run smoke                                   # needs the site running
 npx tsx tests/browser/play.ts solo              # plays every game; also: local
 npx tsx tests/browser/play.ts local sdaech-chong:challenges --party 6
 npx tsx tests/browser/measure.ts                # payload and frame times
+npx tsx tools/thumbs.ts public/thumbs           # takes the game pictures again
 ```
 
 Browser scripts use the Chrome already installed on the computer. Set `BASE` to test another address. Adding `?debug` to the page address exposes the camera and session in the console.

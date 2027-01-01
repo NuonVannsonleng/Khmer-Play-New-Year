@@ -52,7 +52,7 @@ export const launchPoint = (side: 1 | -1) => ({ x: -side * (RULES.court - 0.43),
 export function launch(side: 1 | -1, fromZ: number, aim: Aim): Ball {
   const p = launchPoint(side),
     e = (clamp(aim.elev, RULES.elevMin, RULES.elevMax) * Math.PI) / 180,
-    v = lerp(RULES.vMin, RULES.vMax, clamp(aim.power, 0, 1)),
+    v = lerp(RULES.vMin, RULES.vMax, clamp(aim.power, 0, 1.6)),
     dist = RULES.lineX + RULES.court - 0.43,
     yaw = Math.atan2(aim.z - fromZ, dist);
   return {

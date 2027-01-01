@@ -10,8 +10,8 @@ export function CourtInput() {
     drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const scheme = hud?.scheme,
     on = status === 'active' && !!hud?.enabled,
-    aim = scheme === 'aim' || scheme === 'flick',
-    tap = scheme === 'catch' || scheme === 'jump' || scheme === 'clap';
+    aim = scheme === 'aim' || scheme === 'flick' || scheme === 'throw',
+    tap = scheme !== undefined && ['catch', 'jump', 'clap', 'sit', 'guard'].includes(scheme);
   const pull = (e: React.PointerEvent, phase: 'move' | 'end' | 'cancel') => {
     const d = getDirector(),
       s = drag.current;

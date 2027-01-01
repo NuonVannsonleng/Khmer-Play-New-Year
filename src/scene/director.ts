@@ -1,13 +1,14 @@
 import { advance, enqueue } from '@/games/core/loop';
 import * as THREE from 'three';
 import { createSim } from '@/games/registry';
-import type { Cmd, GameEvent, GameModeId, MatchConfig, Sim, VariantId } from '@/games/core/types';
+import type { Cmd, GameEvent, AvatarId, GameModeId, MatchConfig, Sim, VariantId } from '@/games/core/types';
 import { STEP } from '@/games/core/types';
 import type { KouhState } from '@/games/kouh-traloak/sim';
 import { audio } from '@/audio/engine';
 import { Actor } from './actor';
 import { loadGlb } from './assets';
 import { disposeTree, EVERYONE, type CastId, type GameView, type Shot, type ViewFactory } from './view';
+import { Village } from './village';
 import { type Quality, World } from './world';
 
 const VIEWS: Record<GameModeId, () => Promise<{ createView: unknown }>> = {
@@ -43,6 +44,8 @@ export interface DirectorHooks {
   running(): boolean;
   latency(): number;
   reduced(): boolean;
+  near(m: GameModeId | null): void;
+  moved(): void;
 }
 const textures = new THREE.TextureLoader(),
   portraits = new Map<string, THREE.Texture>();
@@ -59,6 +62,7 @@ const portrait = (id: string) => {
 /** One renderer, one clock. Owns the courtyard, the live match, the preview, and the camera. */
 export class Director {
   readonly world: World;
+  readonly village: Village;
   match: Layer | null = null;
   demo: Layer | null = null;
   private token = { match: 0, demo: 0 };
@@ -83,10 +87,32 @@ export class Director {
   ) {
     this.quality = quality;
     this.world = new World(scene, gl, quality);
+    this.village = new Village(this.world, {
+      make: async (id, hi) => new Actor(await loadGlb(hi && this.quality !== 'low' ? id : `${id}-lo`), id),
+      near: (m) => hooks.near(m),
+      moved: () => hooks.moved(),
+      reduced: () => hooks.reduced(),
+    });
+    scene.add(this.village.root);
+    this.village.show(false);
   }
-  async boot() {
+  async boot(avatar: AvatarId, walk: boolean) {
     await this.world.load();
+    if (walk) await this.village.build(avatar);
     this.ready = true;
+    this.staging();
+  }
+  /** Walking is what happens whenever no game and no demonstration is on. */
+  private staging() {
+    const on = !this.top && !!this.village.player;
+    if (this.village.root.visible === on) return;
+    this.village.show(on);
+    this.cut();
+  }
+  async walkAs(avatar: AvatarId) {
+    if (!this.village.player) await this.village.build(avatar);
+    else if (this.village.avatar !== avatar) await this.village.cast(avatar);
+    if (!this.disposed) this.staging();
   }
   /** Per-frame subscription for flat overlays that follow the simulation, such as the beat lanes. */
   subscribe(f: (dt: number) => void) {
@@ -188,6 +214,7 @@ export class Director {
     this.drop(this.match);
     this.match = l;
     this.scene.add(l.root);
+    this.staging();
     audio.flush();
     return true;
   }
@@ -195,10 +222,11 @@ export class Director {
     this.token.match++;
     this.drop(this.match);
     this.match = null;
+    this.staging();
     audio.flush();
   }
   /** The looping preview. It is the real game played by two bots, so what you see is what you get. */
-  async openDemo(mode: GameModeId, variant: VariantId = 'main', seed?: number) {
+  async openDemo(mode: GameModeId, variant: VariantId = 'classic', seed?: number) {
     const t = ++this.token.demo,
       mk = (av: 'dara' | 'sreypov', i: 0 | 1) => ({
         id: `demo${i}`,
@@ -216,7 +244,7 @@ export class Director {
       difficulty: 'normal',
       assist: false,
       practice: false,
-      seed: seed ?? (mode === 'chol-chhoung' ? await firstCatchSeed(t) : 20 + t * 7),
+      seed: seed ?? (mode === 'chol-chhoung' && variant === 'main' ? await firstCatchSeed(t) : 20 + t * 7),
     };
     const l = await this.build(cfg, true, () => t === this.token.demo && !this.disposed);
     if (!l) return false;
@@ -225,6 +253,7 @@ export class Director {
     this.scene.add(l.root);
     this.freeze = 0;
     if (this.match) this.match.root.visible = false;
+    this.staging();
     return true;
   }
   closeDemo() {
@@ -232,6 +261,7 @@ export class Director {
     this.drop(this.demo);
     this.demo = null;
     if (this.match) this.match.root.visible = true;
+    this.staging();
   }
 
   /** Actions carry the moment they happened. They are applied at the matching fixed step, so 30 and 60 fps agree. */
@@ -304,6 +334,12 @@ export class Director {
         dt,
         reduced,
       );
+    } else if (this.village.root.visible) {
+      this.village.update(dt, this.size.w < this.size.h);
+      const v = this.village.cam;
+      Object.assign(this.cam, { yaw: v.yaw, pitch: v.pitch, dist: v.dist, fov: 44, set: false });
+      this.cam.at.copy(v.at);
+      this.shoot();
     }
     this.hooks.onFrame();
     this.listeners.forEach((f) => f(dt));
@@ -360,7 +396,16 @@ export class Director {
     c.pitch += (s.pitch - c.pitch) * k;
     c.dist += (dist - c.dist) * k;
     c.fov += (s.fov - c.fov) * k;
-    const yaw = c.yaw + (this.debugOrbit ?? 0),
+    this.shoot();
+  }
+  /** Point the real camera along the current framing, keeping the subject clear of any panel. */
+  private shoot() {
+    const { w, h } = this.size,
+      i = this.insets,
+      c = this.cam,
+      aw = Math.max(80, w - i.l - i.r),
+      ah = Math.max(80, h - i.t - i.b),
+      yaw = c.yaw + (this.debugOrbit ?? 0),
       cam = this.camera;
     cam.position.set(
       c.at.x + Math.sin(yaw) * Math.cos(c.pitch) * c.dist,
@@ -382,6 +427,11 @@ export class Director {
       y = this.cam.yaw;
     return { x: (dx * Math.cos(y) + dy * Math.sin(y)) * s, z: (-dx * Math.sin(y) + dy * Math.cos(y)) * s };
   }
+  /** A tap on the village: on a sign it means "take me there", on the ground it means "walk here". */
+  tap(px: number, py: number) {
+    if (!this.village.root.visible) return;
+    this.village.tap(new THREE.Vector2((px / this.size.w) * 2 - 1, 1 - (py / this.size.h) * 2), this.camera);
+  }
   cut() {
     this.cam.set = false;
   }
@@ -389,6 +439,7 @@ export class Director {
     this.disposed = true;
     this.closeDemo();
     this.closeMatch();
+    this.village.dispose();
     this.world.dispose();
     this.listeners.clear();
   }

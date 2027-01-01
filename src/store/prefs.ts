@@ -33,6 +33,9 @@ export interface Saved {
   difficulty: Difficulty;
   assist: boolean;
   practiced: GameModeId[];
+  /** has picked a friend to walk around as */ met: boolean;
+  /** first-time hints already followed */ walked: boolean;
+  levels: { effects: number; ambience: number };
 }
 /** Where preferences live. Swap this for an account-backed store without touching the interface. */
 export interface PrefStorage {
@@ -84,7 +87,11 @@ export const defaults = (): Saved => ({
   difficulty: 'normal',
   assist: false,
   practiced: [],
+  met: false,
+  walked: false,
+  levels: { effects: 1, ambience: 0.6 },
 });
+const unit = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
 const subset = <T extends string>(v: unknown, list: readonly T[]): T[] =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is T => list.includes(x as T)))] : [];
@@ -110,6 +117,7 @@ export function parseSaved(raw: string | null): Saved {
         avatar: oneOf(s?.avatar, AVATARS, AVATARS[i]),
       }))
     : d.seats;
+  const lv = (o.levels && typeof o.levels === 'object' ? o.levels : {}) as Record<string, unknown>;
   return {
     version: 2,
     locale: oneOf(o.locale, ['en', 'km'] as const, d.locale),
@@ -126,6 +134,9 @@ export function parseSaved(raw: string | null): Saved {
     difficulty: oneOf(o.difficulty, ['easy', 'normal', 'hard'] as const, 'normal'),
     assist: o.assist === true,
     practiced: subset(o.practiced, MODE_IDS),
+    met: o.met === true,
+    walked: o.walked === true,
+    levels: { effects: unit(lv.effects, 1), ambience: unit(lv.ambience, 0.6) },
   };
 }
 export const bestKey = (m: GameModeId, v: VariantId, d: Difficulty, assist: boolean) =>
@@ -157,6 +168,9 @@ const pick = (s: PrefsState): Saved => ({
   difficulty: s.difficulty,
   assist: s.assist,
   practiced: s.practiced,
+  met: s.met,
+  walked: s.walked,
+  levels: s.levels,
 });
 export const usePrefs = create<PrefsState>()((set, get) => ({
   ...defaults(),
