@@ -2,6 +2,8 @@
 
 Eight Khmer New Year games in one 3D village, in English and Khmer. Pick a friend, walk around, step into a circle and play. Alone against a bot, or passing one phone or laptop between friends. Everything runs in the browser; nothing is sent anywhere.
 
+**Play it: https://nuonvannsonleng.github.io/Khmer-Play-New-Year/**
+
 ![The village](docs/evidence/hub-join.jpg)
 
 ## Run it
@@ -72,6 +74,7 @@ npx tsx tests/browser/play.ts solo              # plays every game; also: local
 npx tsx tests/browser/play.ts local sdaech-chong:challenges --party 6
 npx tsx tests/browser/measure.ts                # payload and frame times
 npx tsx tools/thumbs.ts public/thumbs           # takes the game pictures again
+npx tsx tools/publish.ts                        # builds the web version and puts it online
 ```
 
 Browser scripts use the Chrome already installed on the computer. Set `BASE` to test another address. Adding `?debug` to the page address exposes the camera and session in the console.
