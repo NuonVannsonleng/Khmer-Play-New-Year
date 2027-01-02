@@ -277,7 +277,9 @@ function beat() {
   if (get().status !== 'in') return;
   if (d?.village.player && useSession.getState().screen === 'hub') {
     const w = d.village.walker,
-      p = [w.x, w.y, w.z, w.yaw, w.speed].map((v) => Math.round(v * 100) / 100) as Place,
+      p = [w.x, w.y, w.z, w.yaw, d.village.romvong.on ? -1 - d.village.romvong.slot : w.speed].map(
+        (v) => Math.round(v * 100) / 100,
+      ) as Place,
       txt = p.join();
     if (txt !== lastPlace) {
       lastPlace = txt;

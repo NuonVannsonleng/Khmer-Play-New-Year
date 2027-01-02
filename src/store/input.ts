@@ -32,7 +32,7 @@ export function listenKeys(): () => void {
       return;
     }
     if (s.screen === 'hub') {
-      if (s.overlay || s.stage !== 'ready') return;
+      if (s.overlay || s.menu || s.stage !== 'ready') return;
       const k = KEYS[e.code],
         onButton = e.target instanceof HTMLButtonElement;
       if (k === 'left' || k === 'right' || k === 'up' || k === 'down') {

@@ -65,17 +65,15 @@ export function Games({ mode }: { mode: GameModeId }) {
               <span>{t('hub.time', { t: m.seconds })}</span>
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <button
-                className="btn btn-main btn-lg col-span-2"
-                onClick={() => session.overlay({ kind: 'setup', mode: sel, local: false })}
-              >
+              <button className="btn btn-main btn-lg col-span-2" disabled={!threeD} onClick={() => session.guide(sel)}>
+                <Icon n="pin" size={24} />
+                {t('way.show')}
+              </button>
+              <button className="btn btn-two btn-lg" onClick={() => session.overlay({ kind: 'setup', mode: sel, local: false })}>
                 <Icon n="play" size={24} />
                 {t('hub.solo')}
               </button>
-              <button
-                className="btn btn-two btn-lg col-span-2"
-                onClick={() => session.overlay({ kind: 'setup', mode: sel, local: true })}
-              >
+              <button className="btn btn-two btn-lg" onClick={() => session.overlay({ kind: 'setup', mode: sel, local: true })}>
                 <Icon n="two" size={24} />
                 {t('hub.local')}
               </button>
@@ -88,7 +86,7 @@ export function Games({ mode }: { mode: GameModeId }) {
               </button>
               <button className="btn btn-line" disabled={!threeD} onClick={() => session.goTo(sel)}>
                 <Icon n="foot" size={22} />
-                {t('walk.go')}
+                {t('way.now')}
               </button>
             </div>
           </div>
@@ -153,7 +151,7 @@ export function Friend() {
         </button>
       }
     >
-      <div role="radiogroup" aria-label={t('friend.title')} className="grid grid-cols-3 gap-2 sm:gap-4">
+      <div role="radiogroup" aria-label={t('friend.title')} className="friends grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-3">
         {AVATARS.map((a) => (
           <label key={a} className={`friend ${who === a ? 'friend-on' : ''}`}>
             <input

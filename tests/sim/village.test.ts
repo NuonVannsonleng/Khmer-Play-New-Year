@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { arrival, FAR, JOIN, nearest, SPAWN, SPOT_LIST } from '@/village/spots';
 import { EDGE } from '@/village/edge';
 import { crowded, fits, FURNISHED, HOUSE, PORCH_Z, readItems, upstairs } from '@/village/house';
-import { BRIDGES, MAP_FLOORS, MAP_SOLIDS, RIVER } from '@/village/map';
+import { BRIDGES, MAP_FLOORS, MAP_SOLIDS, PATHS, PLACE_LIST, RIVER, riverAt } from '@/village/map';
+import { route, Way } from '@/village/route';
 import { clearDistance, pushOut, SOLIDS, type Solid, WALK, Walker } from '@/village/walk';
 
 const hosts: Solid[] = SPOT_LIST.flatMap((s) => [
@@ -80,16 +81,56 @@ describe('walking', () => {
   it('the river is crossed on a bridge and nowhere else', () => {
     for (const x of [-60, -20, 10, 30, 60]) {
       const w = new Walker(all, MAP_FLOORS);
-      w.place(x, RIVER.z0 - 2, 0);
+      w.place(x, riverAt(x) - RIVER.half - 2, 0);
       run(w, 0, 1, 4);
-      expect(w.z, `at ${x}`).toBeLessThan(RIVER.z0 + 1);
+      expect(w.z, `at ${x}`).toBeLessThan(riverAt(w.x));
     }
     for (const x of BRIDGES) {
       const w = new Walker(all, MAP_FLOORS);
-      w.place(x, RIVER.z0 - 2, 0);
+      w.place(x, riverAt(x) - RIVER.half - 2, 0);
       run(w, 0, 1, 4);
-      expect(w.z, `bridge ${x}`).toBeGreaterThan(RIVER.z1);
+      expect(w.z, `bridge ${x}`).toBeGreaterThan(riverAt(x) + RIVER.half);
     }
+  });
+});
+describe('the village map', () => {
+  it('is scattered, not set out in rows', () => {
+    for (const k of ['x', 'z'] as const)
+      for (const p of PLACE_LIST)
+        expect(PLACE_LIST.filter((q) => Math.abs(q[k] - p[k]) < 1.5).length, `${k} of ${p.id}`).toBeLessThan(3);
+    for (const p of PLACE_LIST)
+      for (const q of PLACE_LIST) if (p !== q) expect(Math.hypot(p.x - q.x, p.z - q.z), `${p.id} ${q.id}`).toBeGreaterThan(23);
+  });
+  it('the footpaths are clear', () => {
+    const shut: string[] = [];
+    for (const p of PATHS)
+      for (let i = 1; i < p.length; i++)
+        for (let u = 0; u <= 1; u += 0.05) {
+          const x = p[i - 1][0] + (p[i][0] - p[i - 1][0]) * u,
+            z = p[i - 1][1] + (p[i][1] - p[i - 1][1]) * u;
+          for (const s of low) if (!s.lens && pushOut(s, x, z, 0.3)) shut.push(`${x.toFixed(1)},${z.toFixed(1)}`);
+        }
+    expect(shut).toEqual([]);
+  });
+  it('the way shown leads on foot to every game, from the start and from every other game', () => {
+    for (const from of [SPAWN, ...SPOT_LIST.map((s) => ({ x: s.x, z: s.z + 1.2 }))])
+      for (const s of from === SPAWN ? SPOT_LIST : SPOT_LIST.filter((_, i) => i % 4 === Math.round(Math.abs(from.x)) % 4)) {
+        const w = new Walker(all, MAP_FLOORS),
+          way = new Way(s.x, s.z);
+        w.place(from.x, from.z, 0);
+        for (let i = 0; i < 60 * 90 && Math.hypot(w.x - s.x, w.z - s.z) > 1.2; i++) {
+          if (i % 6 === 0) way.update(w.x, w.z);
+          const [x, z] = way.ahead(1.5),
+            d = Math.hypot(x - w.x, z - w.z) || 1;
+          w.step({ x: (x - w.x) / d, z: (z - w.z) / d });
+        }
+        expect(Math.hypot(w.x - s.x, w.z - s.z), `${from.x},${from.z} to ${s.mode}`).toBeLessThan(JOIN.enter);
+      }
+  });
+  it('the way starts at the steps when you are upstairs', () => {
+    const r = route(HOUSE.x, HOUSE.z, 0, 0, HOUSE.y);
+    expect(r.length).toBeGreaterThan(20);
+    expect(r[2][0]).toBeCloseTo(HOUSE.x + HOUSE.stairX);
   });
 });
 describe('the house', () => {
@@ -144,7 +185,9 @@ describe('game spots', () => {
     expect(nearest(s.x + 2.3, s.z, s.mode)).toBeNull();
   });
   it('the camera comes closer instead of going through a house', () => {
-    expect(clearDistance(0, 0, 0, 1, 5)).toBe(5);
+    expect(clearDistance(0, 0, 1, 0, 5)).toBe(5);
+    // nor through the fruit
+    expect(clearDistance(0, 2.6, 0, 1, 6)).toBeLessThan(2.3);
     // at the entrance the camera stays inside the gate, clear of its ribbons
     expect(SPAWN.z + clearDistance(SPAWN.x, SPAWN.z, 0, 1, 6.4)).toBeLessThan(17);
     expect(clearDistance(-4.2, -5.2, -0.8, -0.6, 5)).toBeLessThan(4);

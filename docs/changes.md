@@ -1,5 +1,16 @@
 # What changed
 
+## Version 5: a village to find your way in, and a dance to join
+
+2 January 2027. Asked for by the owner.
+
+- **Places spread out.** The games no longer stand in rows. The river bends, paths wind between the places, and trees and houses fill the gaps.
+- **A map point.** Choose any game in **All games** or on the map and press **Show me the way**. Yellow arrows on the ground, a beam of light over the goal and a card with an arrow and the metres left lead you there. **Take me there now** still jumps.
+- **A table of fruit** where everyone arrives: round, with five trays of fruit built up like a cake.
+- **Romvong.** Seven villagers dance round it to a drum and an original tune. Press **Join the dance** and you dance too. Friends online see you in the same step.
+- **An opening menu** over the dancing village: Play, Play online, Character and Settings. The logo brings it back.
+- **Fixed:** on phones, distant houses had lost roofs and walls and bridges their decks. Friends' positions stopped updating far from the green.
+
 ## Version 4: big teams online, and three games rebuilt
 
 2 January 2027. Asked for by the owner, who grew up with these games.

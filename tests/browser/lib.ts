@@ -53,11 +53,17 @@ export async function open(
   await page.goto(`${BASE}/?debug${o.query ?? ''}`, { waitUntil: 'domcontentloaded' });
   return { page, errors };
 }
-export const ready = (p: Page) =>
-  p.waitForFunction(
+/** Waits until the village stands, and steps past the opening menu unless a test wants to see it. */
+export const ready = async (p: Page, menu = false) => {
+  await p.waitForFunction(
     () =>
       (window as never as { khmerPlay?: { store: { getState(): { stage: string } } } }).khmerPlay?.store.getState().stage ===
       'ready',
     null,
     { timeout: 45000 },
   );
+  if (!menu)
+    await p.evaluate(() =>
+      (window as never as { khmerPlay: { session: { menu?(on: boolean): void } } }).khmerPlay.session.menu?.(false),
+    );
+};

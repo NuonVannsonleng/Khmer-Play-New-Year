@@ -121,9 +121,10 @@ function Guide() {
   const t = useT(),
     touch = useSession((s) => s.input === 'touch'),
     near = useSession((s) => s.near),
-    busy = useHome((s) => !!s.act || s.upstairs),
+    busy = useHome((s) => !!s.act || !!s.dance || s.upstairs),
+    to = useSession((s) => s.guide),
     { walked, done } = usePrefs();
-  if (near || busy || done.length > 1) return null;
+  if (near || busy || to || done.length > 1) return null;
   return (
     <div
       role="status"
@@ -148,6 +149,51 @@ function Guide() {
         </>
       )}
     </div>
+  );
+}
+/** Which way, how far, and how to stop: always on screen while a map point is set. */
+function WayCard() {
+  const t = useT(),
+    to = useSession((s) => s.guide),
+    arrow = useRef<HTMLSpanElement>(null),
+    metres = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!to) return;
+    let id = 0;
+    const f = () => {
+      const b = getDirector()?.village.bearing();
+      if (b) {
+        if (arrow.current) arrow.current.style.transform = `rotate(${b.turn.toFixed(2)}rad)`;
+        if (metres.current) metres.current.textContent = String(Math.max(1, Math.round(b.left)));
+      }
+      id = window.setTimeout(f, 90);
+    };
+    f();
+    return () => window.clearTimeout(id);
+  }, [to]);
+  if (!to) return null;
+  return (
+    <section className="way hud-card pop" aria-label={t('way.to', { game: t(modeKey(to, 'name')) })}>
+      <span ref={arrow} aria-hidden className="way-arrow">
+        <svg viewBox="0 0 24 24" width={34} height={34}>
+          <path d="M12 2.500 20 20.500l-8-4.500-8 4.500Z" fill="#fff" />
+        </svg>
+      </span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={asset(`/thumbs/${to}.webp`)} alt="" width={480} height={270} className="way-img" />
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block truncate text-[17px] font-bold">{t(modeKey(to, 'name'))}</span>
+        <span className="block text-[15px] font-semibold text-soft">
+          <span ref={metres}>…</span> {t('way.m')}
+        </span>
+      </span>
+      <button className="tool" aria-label={t('way.now')} title={t('way.now')} onClick={() => session.goTo(to)}>
+        <Icon n="foot" size={26} />
+      </button>
+      <button className="tool" aria-label={t('way.stop')} title={t('way.stop')} onClick={() => session.guide(null)}>
+        <Icon n="close" size={26} />
+      </button>
+    </section>
   );
 }
 /** Standing in a circle brings up one clear question: play this? */
@@ -203,15 +249,23 @@ export function Walk() {
   return (
     <main className={`village-ui ${lesson ? 'quiet' : ''}`}>
       <div className="village-top">
-        <div className="hud-card flex min-w-0 items-center gap-2 py-1 pr-3 pl-1.5">
+        <button
+          className="tool min-w-0 justify-start gap-2 py-1 pr-3 pl-1.5 text-left"
+          aria-label={t('menu.open')}
+          onClick={() => session.menu(true)}
+        >
           <Knot size={38} />
           <div className="min-w-0 leading-tight max-[420px]:sr-only">
-            <h1 className="truncate text-[17px] font-bold">{locale === 'km' ? t('app.sub') : 'Khmer Play'}</h1>
-            <p lang={locale === 'km' ? 'en' : 'km'} className="truncate text-[13px] text-soft" style={{ lineHeight: 1.5 }}>
+            <span className="block truncate text-[17px] font-bold">{locale === 'km' ? t('app.sub') : 'Khmer Play'}</span>
+            <span
+              lang={locale === 'km' ? 'en' : 'km'}
+              className="block truncate text-[13px] text-soft"
+              style={{ lineHeight: 1.5 }}
+            >
               {locale === 'km' ? 'Khmer Play: New Year' : 'ល្បែងប្រជាប្រិយខ្មែរ'}
-            </p>
+            </span>
           </div>
-        </div>
+        </button>
         <nav aria-label={t('nav.menu')} className="flex flex-none items-center gap-1.5">
           <button
             className="tool px-3 text-[15px] font-bold"
@@ -252,6 +306,7 @@ export function Walk() {
           <Face id={seats[0].avatar} size={44} />
         </button>
       </div>
+      <WayCard />
       {stage === 'ready' && (
         <div className={`village-bottom ${touch || pads ? 'touch' : ''}`}>
           <Guide />

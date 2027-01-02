@@ -1,4 +1,5 @@
 import { EDGE } from './edge';
+import { TABLE } from './romvong';
 
 /** Walking around the village: pure movement and collision, so it can be tested without a screen. */
 interface Extent {
@@ -47,6 +48,8 @@ const rail = (x0: number, z0: number, x1: number, z1: number): Solid[] => [
   },
 ];
 export const SOLIDS: Solid[] = [
+  // the fruit table everyone dances around
+  { x: TABLE.x, z: TABLE.z, r: TABLE.r, tall: true, y1: 2.3 },
   // the first house, its steps and the offering table
   { x: -8.57, z: -7.23, hx: 3.75, hz: 1.95, yaw: 0.42, tall: true },
   { x: -5.35, z: -6.3, r: 0.72 },

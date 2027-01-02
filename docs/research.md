@@ -82,6 +82,14 @@ Looked for a voice that could say our exact rules. Tested two open models with a
 
 Models built on Meta's MMS were left out because their licences do not allow every use. The recogniser measures clarity only. It says nothing about warmth, accent or stress, so a Khmer speaker should still listen.
 
+## Romvong, for version 5, 2 January 2027
+
+Read: [Wikipedia, Romvong](https://en.wikipedia.org/wiki/Romvong), [Koh Santepheap](https://kohsantepheapdaily.com.kh/article/117061.html) (Khmer), [Rom kbach](https://en.wikipedia.org/wiki/Rom_kbach), [Dance in Cambodia](https://en.wikipedia.org/wiki/Dance_in_Cambodia). No video was watched, TikTok included.
+
+- **From the sources:** men and women go round one circle with something decorated in the middle. The feet step forward in turn, sometimes three steps and then a tap back. The hand opposite the stepping foot rises in front of the face. The pace is neither slow nor fast, to a hand drum.
+- **Our choice, because no source said:** going round counter-clockwise, 104 beats a minute, the bar of three steps and a tap, the exact drum pattern, and the tune, which is original.
+- Sources differ on who walks in front, women or men. Here they simply alternate.
+
 ## Third pass, for version 4, 2 January 2027
 
 The owner described three games from memory. These pages were read to compare.

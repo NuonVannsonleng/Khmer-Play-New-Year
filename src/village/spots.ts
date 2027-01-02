@@ -20,17 +20,20 @@ const SET: Partial<Record<GameModeId, [number, number, number, number]>> = {
 const spot = (mode: GameModeId): Spot => {
   const p = placeOf(mode),
     [hx, hz, sx, sz] = SET[mode] ?? [0.95, -0.9, -1.05, -1.35],
-    // on the green, a little nearer to where everyone arrives
-    z = p.id === 'green' ? p.z + 2.2 : p.z;
+    // on the green, behind the dancers
+    z = p.id === 'green' ? p.z - 2.5 : p.z;
   return { mode, x: p.x, z, host: [p.x + hx, z + hz], sign: [p.x + sx, z + sz] };
 };
 export const SPOTS = Object.fromEntries(MODE_IDS.map((m) => [m, spot(m)])) as Record<GameModeId, Spot>;
 export const SPOT_LIST = MODE_IDS.map((m) => SPOTS[m]);
-export const SPAWN = { x: 0, z: 7.4, yaw: Math.PI };
+/** South of the dancers, looking over the fruit table to the New Year sign. */
+export const SPAWN = { x: 0, z: 10.5, yaw: Math.PI };
 /** Further than this and you are brought close first, so nobody has to walk for a minute. */
 export const FAR = 24;
 /** Where you arrive: just south of the circle, facing it. */
-export const arrival = (s: Spot) => ({ x: s.x, z: s.z + 5.2 });
+export const arrival = (s: Spot) =>
+  // on the green the dancers are in front of the circle, so you come in from the side
+  s.mode === 'chol-chhoung' ? { x: s.x + 4.4, z: s.z + 1.6 } : { x: s.x, z: s.z + 5.2 };
 /** Close enough to join. Leaving needs a slightly larger distance, so the card does not flicker. */
 export const JOIN = { enter: 1.75, leave: 2.15 };
 export function nearest(x: number, z: number, current: GameModeId | null): GameModeId | null {

@@ -1,3 +1,5 @@
+import { EDGE } from '@/village/edge';
+import { SLOTS } from '@/village/romvong';
 import {
   AVATARS,
   type AvatarId,
@@ -17,7 +19,7 @@ import type { Packet } from './loop';
  * who is asking whom to play, and which games are on. The others send wishes and receive the list.
  * Nothing in here knows how the phones are connected, so tests can use pretend wires.
  */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MAX_PEOPLE = 20;
 /**
  * Seconds. gone: how long two people wait for a lost phone. crowd: how long many people do, before the computer takes
@@ -61,7 +63,7 @@ export interface RoomState {
   games: Game[];
   groups: Group[];
 }
-/** x, y, z, direction, speed */
+/** x, y, z, direction, speed. A speed below zero is a place in the circle dance: -1 is the first. */
 export type Place = [number, number, number, number, number];
 export interface GamePacket {
   g: number;
@@ -171,11 +173,11 @@ const okPassed = (m: unknown): m is Passed =>
 const okPlace = (p: unknown): p is Place =>
   Array.isArray(p) &&
   p.length === 5 &&
-  num(p[0], -40, 40) &&
+  num(p[0], EDGE.x0 - 1, EDGE.x1 + 1) &&
   num(p[1], -2, 8) &&
-  num(p[2], -40, 40) &&
+  num(p[2], EDGE.z0 - 1, EDGE.z1 + 1) &&
   num(p[3], -99, 99) &&
-  num(p[4], 0, 20);
+  num(p[4], -SLOTS, 20);
 function okWish(m: unknown): m is Wish {
   if (!isObj(m)) return false;
   switch (m.t) {

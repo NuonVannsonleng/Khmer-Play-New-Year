@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { loadGlb } from './assets';
 import { asset } from '@/url';
-import { RIVER } from '@/village/map';
+import { RIVER, riverGlsl } from '@/village/map';
 import { Land, paintGround } from './land';
 import { Life } from './life';
 import { Eye, type Quality, Tiles, TIERS } from './lod';
@@ -279,7 +279,7 @@ export class World {
         vec3 straw = mix(vec3(.55,.42,.14), vec3(.74,.6,.25), mid.r); straw *= .86 + .2 * smoothstep(-.2, .9, sin(vW.y * 7.5 + mid.g * 2.)) + .1 * (g3 - .5); grass = mix(grass, straw, stub);
         vec3 beach = mix(vec3(.52,.37,.2), vec3(.66,.5,.3), g1) * (.92 + .1 * g2 + .08 * (g3 - .5)); beach = mix(beach, beach * 1.25, peb * .5);
         diffuseColor.rgb = mix(mix(grass, beach, sand), dirt, clay);
-        float bank = min(vW.y - ${RIVER.z0.toFixed(1)}, ${RIVER.z1.toFixed(1)} - vW.y) + (e - .5) * 1.9; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34,.22,.11), smoothstep(-1.3, -.2, bank)); wet = smoothstep(-.06, .1, bank);
+        float bank = ${RIVER.half.toFixed(1)} - abs(vW.y - ${riverGlsl('vW.x')}) + (e - .5) * 1.9; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34,.22,.11), smoothstep(-1.3, -.2, bank)); wet = smoothstep(-.06, .1, bank);
         vec3 deep = mix(vec3(.17,.25,.15), vec3(.035,.13,.13), smoothstep(0., 2.3, bank)); deep = mix(deep, deep * .35 + vec3(.0,.01,.03), uNight); float foam = smoothstep(.16, .0, abs(bank - .12 - .07 * sin(uTime * 1.1 + vW.x * .7))) * .35; diffuseColor.rgb = mix(diffuseColor.rgb, deep + foam, wet); diffuseColor.rgb *= 1. - sh.r * .62 * (1. - wet);
         float a = texture2D(uAo, vec2(vW.x, -vW.y) / 30. + .5).r; vec2 ed = smoothstep(vec2(15.), vec2(13.), abs(vW)); diffuseColor.rgb *= mix(1., a, ed.x * ed.y);`,
         );

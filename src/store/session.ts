@@ -67,6 +67,8 @@ interface SessionState {
   input: 'key' | 'mouse' | 'touch';
   previewing: GameModeId | null;
   /** the game circle you are standing in */ near: GameModeId | null;
+  /** the opening menu is up */ menu: boolean;
+  /** the game the map point leads to */ guide: GameModeId | null;
   /** which player this phone is, in an online match */ me: number | null;
   /** who everyone is waiting for */ waiting: number | null;
   /** who wants to play again */ again: number[];
@@ -90,6 +92,8 @@ export const useSession = create<SessionState>()(() => ({
   input: 'mouse',
   previewing: null,
   near: null,
+  menu: true,
+  guide: null,
   me: null,
   waiting: null,
   again: [],
@@ -205,6 +209,8 @@ export const directorHooks = {
   },
   near(m: GameModeId | null) {
     if (get().near !== m) set(m ? { near: m, selected: m, variant: first(m) } : { near: null });
+    // you have arrived
+    if (m && m === get().guide) session.guide(null);
   },
   moved() {
     if (!usePrefs.getState().walked) usePrefs.getState().set({ walked: true });
@@ -244,6 +250,7 @@ const countIn = () => {
 export const session = {
   attach(d: Director | null) {
     director = d;
+    d?.village.title(get().menu);
   },
   async preview(mode: GameModeId, variant: VariantId = first(mode)) {
     const d = director;
@@ -271,8 +278,22 @@ export const session = {
       set({ stage: 'error' });
     }
   },
-  /** Walk to a game on your own two feet. */
+  /** The opening menu, over the dancing village. */
+  menu(on: boolean) {
+    if (get().menu !== on) set({ menu: on });
+    director?.village.title(on);
+  },
+  /** Put a map point on a game: arrows on the ground and a picture over it lead the way. */
+  guide(mode: GameModeId | null) {
+    if (mode) session.menu(false);
+    const at = mode && get().near === mode;
+    set(mode ? { overlay: null, selected: mode, guide: at ? null : mode } : { guide: null });
+    director?.village.guide(at ? null : mode);
+  },
+  /** Be brought close to a game at once, and walk the last steps. */
   goTo(mode: GameModeId) {
+    session.menu(false);
+    session.guide(null);
     set({ overlay: null, selected: mode });
     director?.village.goTo(mode);
   },
@@ -310,6 +331,7 @@ export const session = {
   },
   async open(cfg: MatchConfig, at: Seat | null = null) {
     const n = ++opening;
+    session.menu(false);
     seat = at;
     set({
       screen: 'match',

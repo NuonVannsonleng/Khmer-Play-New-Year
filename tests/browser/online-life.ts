@@ -35,8 +35,8 @@ const faces = await A.page.evaluate(`${K}.net.getState().room.members.map((m) =>
 check('everyone has a different face', new Set(faces as string[]).size === 3, faces);
 for (const x of [B, C]) await x.page.keyboard.press('Escape');
 // walk about, and see it on the other phones
-await B.page.evaluate(`${K}.director.village.walker.goal = { x: 1.2, z: 6.8, near: 0.2 }`);
-await C.page.evaluate(`${K}.director.village.walker.goal = { x: -1.4, z: 6.6, near: 0.2 }`);
+await B.page.evaluate(`${K}.director.village.walker.goal = { x: 1.2, z: 9.8, near: 0.2 }`);
+await C.page.evaluate(`${K}.director.village.walker.goal = { x: -1.4, z: 9.6, near: 0.2 }`);
 await wait(2600);
 const seen = (await A.page.evaluate(
   `[...${K}.director.village.folk.values()].map((f) => [f.at?.x, f.at?.z, f.actor?.group.visible])`,
@@ -48,6 +48,26 @@ check(
 );
 await A.page.screenshot({ path: `${dir}/2-village.png` });
 await B.page.screenshot({ path: `${dir}/2-village-phone.png` });
+// one of them joins the circle dance, and everyone sees it in the same place
+await B.page.evaluate(`${K}.session.menu(false)`);
+await B.page.evaluate(`${K}.director.village.dance(true)`);
+await wait(2600);
+const dancers = await Promise.all(
+  [A, C].map((x) =>
+    x.page.evaluate(
+      `[...${K}.director.village.folk.values()].filter((f) => f.to?.[4] < 0).map((f) => [f.at.x, f.at.z, !!f.actor.modify])`,
+    ),
+  ),
+);
+check(
+  'the dance is seen on the other phones, in step',
+  (dancers as [number, number, boolean][][]).every(
+    (d) => d.length === 1 && d[0][2] && Math.abs(Math.hypot(d[0][0], d[0][1] - 5.6) - 2.75) < 0.1,
+  ),
+  dancers,
+);
+await A.page.screenshot({ path: `${dir}/2-dance.png` });
+await B.page.evaluate(`${K}.director.village.dance(false)`);
 // an invitation, declined by one and taken by the other
 await A.page.evaluate(`${K}.session.goTo('lort-antaek')`);
 await A.page.waitForFunction(`${K}.store.getState().near === 'lort-antaek'`);

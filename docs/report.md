@@ -1,6 +1,30 @@
 # Test report and known issues
 
-2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; versions 3.1 and 4 have not been tried on either yet, as far as we know.
+2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; versions 3.1 to 5 have not been tried on either yet, as far as we know.
+
+## Results, version 5
+
+| Check                                       | Result                                                                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Typecheck, lint, production build           | Pass                                                                                                     |
+| Rule tests (`npm test`)                     | 337 of 337. New: places are not in rows, paths are clear, and every game can be reached by its map point |
+| Interface checks (`npm run smoke`)          | All pass, after teaching two checks about the new menu and dancers                                       |
+| Alone at computer size, shared at 440×956   | All 26 games and versions finished, both ways                                                            |
+| Online, three separate browsers in one room | All 26 finished, and everybody in a match agreed on the result                                           |
+| Online session: joins, drops, reload, leave | Pass. New: a friend who joins the dance is seen in the same place on the other screens                   |
+
+**Speed.** The village takes 11.2 ms a frame at 1920×1080 on the built-in Intel graphics with the dancers in view. Sixty frames a second needs 16.7 ms or less. The seven dancers and fuller distant buildings add to the first download.
+
+**Found and fixed in version 5**
+
+- Light copies of buildings had lost flat boards: houses without roofs or walls, bridges without decks. Phones showed them everywhere.
+- Positions of friends were cut off 40 m from the green.
+- With a phone held sideways, the map point card covered buttons and the second row of characters was hidden.
+
+**New known issues**
+
+1. The romvong follows written descriptions. Nobody who dances it has checked the steps, the direction or the drum.
+2. Dancers keep step by each device's own clock. A device whose clock is wrong shows its dancers at another point of the circle.
 
 ## Results, version 4
 

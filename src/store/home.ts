@@ -10,6 +10,7 @@ export interface HomeState {
   held: ItemKind | null;
   /** the carried thing fits here */ ok: boolean;
   full: boolean;
+  /** the circle dance: you could join, or you are in it */ dance: 'can' | 'on' | null;
   /** a short wish after lighting incense */ wish: number;
 }
 export const useHome = create<HomeState>(() => ({
@@ -19,6 +20,7 @@ export const useHome = create<HomeState>(() => ({
   held: null,
   ok: false,
   full: false,
+  dance: null,
   wish: 0,
 }));
 const KEY = 'khmer-play-house';

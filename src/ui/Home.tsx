@@ -8,7 +8,7 @@ import { type Spoken, VOICES } from '@/tutorial/voices';
 import { audio } from '@/audio/engine';
 import { getDirector, session, useSession } from '@/store/session';
 import { ITEM_KINDS } from '@/village/house';
-import { BRIDGES, PATHS, PLACE_LIST, RIVER } from '@/village/map';
+import { BRIDGES, PATHS, PLACE_LIST, RIVER, riverAt } from '@/village/map';
 import { asset } from '@/url';
 import { Dialog } from './Dialog';
 import { Names } from './Games';
@@ -82,6 +82,19 @@ export function HomeBar() {
           </div>
         </section>
       )}
+      {h.dance && !h.act && !h.upstairs && (
+        <div className="home-btns">
+          <button data-act className="btn btn-main btn-xl" onClick={() => village()?.dance()}>
+            <Icon n="dance" size={26} />
+            {t(h.dance === 'on' ? 'dance.stop' : 'dance.join')}
+            {!touch && (
+              <kbd aria-hidden className="key key-on">
+                E
+              </kbd>
+            )}
+          </button>
+        </div>
+      )}
       {(h.act || h.upstairs) && (
         <div className="home-btns">
           {h.act && (
@@ -128,13 +141,17 @@ export function HomeBar() {
   );
 }
 
-const V = { x: -76, z: -52, w: 152, h: 108 };
+const V = { x: -85, z: -62, w: 182, h: 132 };
+/** the river, from one side of the drawing to the other */
+const WATER = Array.from({ length: 47 }, (_, i) => `${V.x + i * 4},${riverAt(V.x + i * 4).toFixed(1)}`).join(' ');
 /** The village drawn from above, from the same numbers the 3D one is built with. */
-function Drawing({ me }: { me: React.RefObject<SVGGElement | null> }) {
+function Drawing({ me, line }: { me: React.RefObject<SVGGElement | null>; line: React.RefObject<SVGPolylineElement | null> }) {
+  const to = useSession((s) => s.guide),
+    goal = PLACE_LIST.find((p) => p.mode === to);
   return (
     <svg viewBox={`${V.x} ${V.z} ${V.w} ${V.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
       <rect x={V.x} y={V.z} width={V.w} height={V.h} fill="#a9c98b" />
-      <rect x={V.x} y={RIVER.z0} width={V.w} height={RIVER.z1 - RIVER.z0} fill="#6fb2cf" />
+      <polyline points={WATER} fill="none" stroke="#6fb2cf" strokeWidth={RIVER.half * 2} />
       {PATHS.map((p, i) => (
         <polyline
           key={i}
@@ -157,17 +174,28 @@ function Drawing({ me }: { me: React.RefObject<SVGGElement | null> }) {
         />
       ))}
       {BRIDGES.map((x) => (
-        <rect key={x} x={x - 1.6} y={RIVER.z0 - 1} width={3.2} height={RIVER.z1 - RIVER.z0 + 2} fill="#8a5a33" />
+        <rect key={x} x={x - 1.6} y={riverAt(x) - RIVER.half - 1} width={3.2} height={RIVER.half * 2 + 2} fill="#8a5a33" />
       ))}
+      <polyline
+        ref={line}
+        fill="none"
+        stroke="#c83e37"
+        strokeWidth={2.4}
+        strokeDasharray="4.5 3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {goal && <circle cx={goal.x} cy={goal.z} r={6} fill="#c83e37" stroke="#fff" strokeWidth={2} />}
       <g ref={me}>
         <path d="M0 5.5 4.200 -4 0 -1.700 -4.200 -4Z" fill="#c83e37" stroke="#fff" strokeWidth={1.3} strokeLinejoin="round" />
       </g>
     </svg>
   );
 }
-/** keeps the red arrow where you are */
+/** keeps the red arrow where you are, and the way still to walk in front of it */
 function useMe() {
-  const me = useRef<SVGGElement>(null);
+  const me = useRef<SVGGElement>(null),
+    line = useRef<SVGPolylineElement>(null);
   useEffect(() => {
     let id = 0;
     const f = () => {
@@ -177,26 +205,33 @@ function useMe() {
           'transform',
           `translate(${w.x.toFixed(1)} ${w.z.toFixed(1)}) rotate(${((-w.yaw * 180) / Math.PI).toFixed(0)})`,
         );
+      const way = getDirector()?.village.point.way;
+      line.current?.setAttribute(
+        'points',
+        way && w
+          ? [[w.x, w.z], ...way.points.slice(way.at + 1)].map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')
+          : '',
+      );
       id = window.setTimeout(f, 120);
     };
     f();
     return () => window.clearTimeout(id);
   }, []);
-  return me;
+  return { me, line };
 }
 export function MiniMap() {
   const t = useT(),
-    me = useMe();
+    at = useMe();
   return (
     <button className="mini" aria-label={t('map.open')} onClick={() => session.overlay({ kind: 'map' })}>
-      <Drawing me={me} />
+      <Drawing {...at} />
     </button>
   );
 }
 /** The whole village. Press a picture, then go. */
 export function VillageMap() {
   const t = useT(),
-    me = useMe(),
+    at = useMe(),
     near = useSession((s) => s.near),
     last = useSession((s) => s.selected),
     done = usePrefs((s) => s.done),
@@ -205,7 +240,7 @@ export function VillageMap() {
   return (
     <Dialog kind="sheet" wide title={t('map.title')} onClose={() => session.overlay(null)}>
       <div className="map">
-        <Drawing me={me} />
+        <Drawing {...at} />
         {PLACE_LIST.map((p) => (
           <button
             key={p.id}
@@ -231,10 +266,16 @@ export function VillageMap() {
           <p className="text-[15px] font-semibold text-soft">{t(`place.${place.id}` as CopyKey)}</p>
           <Names mode={sel} />
         </div>
-        <button className="btn btn-main btn-xl max-sm:w-full" onClick={() => session.goTo(sel)}>
-          <Icon n="foot" size={26} />
-          {t('walk.go')}
-        </button>
+        <div className="flex flex-wrap gap-2 max-sm:w-full">
+          <button className="btn btn-main btn-xl max-sm:w-full" onClick={() => session.guide(sel)}>
+            <Icon n="pin" size={26} />
+            {t('way.show')}
+          </button>
+          <button className="btn btn-line btn-lg max-sm:w-full" onClick={() => session.goTo(sel)}>
+            <Icon n="foot" size={24} />
+            {t('way.now')}
+          </button>
+        </div>
       </div>
     </Dialog>
   );

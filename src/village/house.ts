@@ -1,7 +1,7 @@
 /** The family house you can climb into. The sculptor and the walking rules both read these numbers, so they always agree. */
 export const HOUSE = {
-  /** centre of the main room in the world, steps facing south */ x: 30,
-  z: -11.6,
+  /** centre of the main room in the world, steps facing south */ x: 34,
+  z: -21.6,
   /** half sizes of the main room */ hx: 4.6,
   hz: 2.7,
   /** floor height: high enough to walk underneath */ y: 2.3,

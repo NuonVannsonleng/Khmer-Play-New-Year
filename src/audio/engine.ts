@@ -435,6 +435,34 @@ class AudioEngine {
     }
     if (i % 2) this.tone(2380, 2360, 0.16, 0.035 * v, 'sine', { at: t });
   }
+  /**
+   * The band at the circle dance, half a beat at a time. The hand drum answers itself low and high, the way people sing it:
+   * tak, ting, tak. The tune on the wooden bars is our own.
+   */
+  romvong(h: number, wait: number, v: number) {
+    if (!this.ok() || v < 0.02) return;
+    const t = this.ctx!.currentTime + wait,
+      i = ((h % 64) + 64) % 64,
+      q = i % 8,
+      A = [7, 9, 12, 0, 9, 7, 4, 0, 2, 4, 7, 0, 4, 2, 0, 0, 7, 9, 12, 0, 14, 12, 9, 0, 7, 4, 2, 4, 0, 0, 0, 0],
+      B = [12, 14, 16, 0, 14, 12, 9, 0, 12, 9, 7, 0, 9, 7, 4, 0, 2, 4, 7, 9, 7, 4, 2, 0, 4, 2, 0, -3, 0, 0, 0, 0],
+      line = i < 32 ? A : B,
+      n = line[i % 32];
+    this.on('ambience', () => {
+      if (q === 0 || q === 3 || q === 4) this.drum({ v: (q === 3 ? 0.7 : 1.15) * v, at: t });
+      if (q === 2 || q === 6 || q === 7) {
+        // the slap at the edge of the skin
+        this.hiss(1500, 1.1, 0.045, (q === 7 ? 0.2 : 0.36) * v, { at: t }, 'bandpass', 900);
+        this.tone(430, 360, 0.06, 0.2 * v, 'sine', { at: t });
+      }
+      // a small pair of cymbals on every beat: open, closed
+      if (i % 2 === 0) this.tone(q % 4 ? 2950 : 2420, q % 4 ? 2940 : 2410, q % 4 ? 0.05 : 0.32, 0.045 * v, 'sine', { at: t });
+      if (n || i % 32 === 28) {
+        this.bar(n - 3, { v: 1.1 * v, at: t, pan: -0.15 });
+        this.bar(n - 15, { v: 0.6 * v, at: t, pan: 0.15 });
+      }
+    });
+  }
   /** A crisp mouthful. */
   private crunch(o: Opt = {}) {
     const t = this.ctx!.currentTime;

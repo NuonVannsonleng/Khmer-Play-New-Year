@@ -199,7 +199,8 @@ for (const size of [
 jobs.first = async () => {
   const o = await open(b, [390, 844], { met: false, walked: false }, { touch: true }),
     { page } = o;
-  await ready(page);
+  await ready(page, true);
+  await page.locator('[data-play]').tap();
   const d = page.locator('dialog[open]');
   await d.waitFor();
   await d.locator('input[value=vannak]').check({ force: true });
@@ -224,6 +225,99 @@ jobs.first = async () => {
   check(Math.hypot(z.x - a.x, z.z - a.z) > 1, `sliding a thumb walks (${Math.hypot(z.x - a.x, z.z - a.z).toFixed(1)} m)`);
   return o;
 };
+/** The opening menu, the circle dance and the map point, on a desk and on both ways of holding a phone. */
+const menu = async (size: [number, number], locale: string, touch: boolean) => {
+  const o = await open(b, size, { locale }, { touch }),
+    { page } = o,
+    name = size.join('x'),
+    inView = (q: string) =>
+      page.evaluate((q) => {
+        const e = [...document.querySelectorAll<HTMLElement>(q)].filter((x) => x.offsetParent !== null);
+        return (
+          e.length > 0 &&
+          e.every((x) => {
+            const r = x.getBoundingClientRect(),
+              t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && !!t && x.contains(t);
+          })
+        );
+      }, q),
+    size0 = async (w: string) => {
+      const a = await audit(page);
+      check(a.overflow <= 0 && !a.small.length && !a.out.length, `${name} ${w}: fits, big targets ${JSON.stringify(a)}`);
+    };
+  await ready(page, true);
+  await page.evaluate(() => (window as unknown as Kp).khmerPlay.director.village.settled);
+  await page.waitForTimeout(600);
+  check((await page.locator('.village-ui').count()) === 0 && (await inView('.menu button')), `${name}: opens with the menu`);
+  await size0('menu');
+  const list = page.locator('.menu-list button');
+  await list.nth(2).click();
+  await page.locator('dialog[open] input[value=rith]').check({ force: true });
+  await page.locator('dialog[open] .btn-main').click();
+  await page.waitForTimeout(500);
+  check((await list.nth(2).locator('img').getAttribute('src'))?.includes('rith'), `${name}: character chosen from the menu`);
+  await list.nth(3).click();
+  check((await state(page)).overlay === 'settings', `${name}: settings open from the menu`);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check(
+    await page.evaluate(() => (window as unknown as Kp).khmerPlay.director.village.romvong.on),
+    `${name}: you dance behind the menu`,
+  );
+  await page.locator('[data-play]').click();
+  await page.locator('.village-ui').waitFor();
+  await page.waitForTimeout(500);
+  check(
+    await page.evaluate(() => {
+      const v = (window as unknown as Kp).khmerPlay.director.village;
+      return !v.romvong.on && Math.hypot(v.walker.x, v.walker.z - 10.5) < 0.3;
+    }),
+    `${name}: Play puts you in front of the table`,
+  );
+  const dance = page.locator('.home-btns [data-act]');
+  await dance.click();
+  await page.waitForTimeout(1600);
+  const at = () =>
+      page.evaluate(() => {
+        const v = (window as unknown as Kp).khmerPlay.director.village;
+        return {
+          on: v.romvong.on as boolean,
+          x: v.walker.x as number,
+          z: v.walker.z as number,
+          npcs: v.romvong.npcs.length as number,
+        };
+      }),
+    p = await at();
+  await page.waitForTimeout(2300);
+  const q = await at();
+  check(
+    p.on && p.npcs === 7 && Math.hypot(p.x - q.x, p.z - q.z) > 0.5 && Math.abs(Math.hypot(q.x, q.z - 5.6) - 2.75) < 0.1,
+    `${name}: joined the circle and went ${Math.hypot(p.x - q.x, p.z - q.z).toFixed(1)} m round`,
+  );
+  await dance.click();
+  await page.waitForTimeout(300);
+  check(!(await at()).on, `${name}: the button ends the dance`);
+  await page.locator('.village-side .tool-wide').first().click();
+  await page.locator('.games-list button').nth(9).click();
+  await page.locator('.games-detail .btn-main').click();
+  await page.waitForTimeout(700);
+  check(
+    (await inView('.way button')) && (await inView('.village-side button')),
+    `${name}: the map point card covers no buttons and none cover it`,
+  );
+  await size0('map point');
+  const far = await page.evaluate(() => (window as unknown as Kp).khmerPlay.director.village.bearing().left as number);
+  check(far > 20, `${name}: ${far.toFixed(0)} m to walk`);
+  await page.locator('.village-ui header button, .village-ui button').first().click();
+  await page.locator('.menu').waitFor();
+  check((await page.locator('.way').count()) === 0, `${name}: the logo brings the menu back`);
+  return o;
+};
+jobs.menuDesk = () => menu([1280, 800], 'en', false);
+jobs.menuPhone = () => menu([390, 844], 'km', true);
+jobs.menuSmall = () => menu([360, 640], 'km', true);
+jobs.menuSide = () => menu([667, 375], 'km', true);
 jobs.keyboard = async () => {
   const o = await open(b),
     { page } = o;
@@ -499,6 +593,7 @@ jobs.webgl = async () => {
     /[\u1780-\u17ff]/.test((await page.locator('.stage').textContent()) ?? ''),
     'no WebGL: explained in Khmer with a way to retry',
   );
+  await page.locator('[data-play]').click();
   await page.locator('.village-side .tool-wide').first().click();
   await page.locator('dialog[open]').waitFor();
   await page.locator('.games-detail .btn-line').first().click();
@@ -578,6 +673,19 @@ jobs.leaks = async () => {
       };
     });
   };
+  // the dancers and passers-by come into view by chance: draw each of their bodies once before counting
+  await page.evaluate(async () => {
+    const k = (window as unknown as Kp).khmerPlay,
+      eye = k.director.world.eye,
+      { sees, from } = eye;
+    await k.director.village.settled;
+    eye.sees = () => true;
+    for (const d of [1, 12, 30]) {
+      eye.from = () => d;
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+    }
+    Object.assign(eye, { sees, from });
+  });
   await lap();
   const a = await lap();
   await lap();

@@ -43,92 +43,139 @@ const P = (id: PlaceId, x: number, z: number, mode: GameModeId, floor: Place['fl
   rx,
   rz,
 });
+/** Scattered like a real village: no two places stand in a line. */
 export const PLACES: Record<PlaceId, Place> = {
-  pavilion: P('pavilion', -60, -38, 'sdaech-chong'),
-  school: P('school', -30, -38, 'dandeum-sloek', 'grass', 11, 9),
-  pagoda: P('pagoda', 0, -38, 'veay-kaom', 'sand'),
-  bodhi: P('bodhi', 30, -38, 'leak-kanseng', 'sand'),
-  hayfield: P('hayfield', 60, -38, 'teanh-proat', 'stubble', 12, 9),
-  stage: P('stage', -60, 0, 'ram-kaoey'),
-  market: P('market', -30, 0, 'kham-pekuok'),
   green: P('green', 0, 0, 'chol-chhoung'),
-  house: P('house', 30, 0, 'bos-angkunh'),
-  farm: P('farm', 60, 0, 'chab-kon-khlaeng', 'stubble', 12, 9),
-  forest: P('forest', -60, 44, 'lort-antaek', 'earth', 8.5, 7.5),
-  garden: P('garden', -30, 44, 'pongrat', 'grass', 11, 9),
-  river: P('river', 0, 44, 'boum-teuk', 'sand', 11, 8.5),
-  coconuts: P('coconuts', 30, 44, 'kouh-traloak', 'sand'),
-  paddies: P('paddies', 60, 44, 'lout-bav', 'earth', 12, 7),
+  house: P('house', HOUSE.x, HOUSE.z + 11.6, 'bos-angkunh'),
+  market: P('market', -34, 3, 'kham-pekuok'),
+  pagoda: P('pagoda', 23, -47, 'veay-kaom', 'sand'),
+  bodhi: P('bodhi', 54, -38, 'leak-kanseng', 'sand'),
+  school: P('school', -8, -44, 'dandeum-sloek', 'grass', 11, 9),
+  pavilion: P('pavilion', -38, -38, 'sdaech-chong'),
+  hayfield: P('hayfield', 78, -18, 'teanh-proat', 'stubble', 12, 9),
+  farm: P('farm', 60, 8, 'chab-kon-khlaeng', 'stubble', 12, 9),
+  stage: P('stage', -64, -14, 'ram-kaoey'),
+  river: P('river', 8, 46, 'boum-teuk', 'sand', 11, 8.5),
+  coconuts: P('coconuts', 40, 57, 'kouh-traloak', 'sand'),
+  garden: P('garden', -30, 50, 'pongrat', 'grass', 11, 9),
+  paddies: P('paddies', 70, 44, 'lout-bav', 'earth', 12, 7),
+  forest: P('forest', -62, 42, 'lort-antaek', 'earth', 8.5, 7.5),
 };
 export const PLACE_LIST = PLACE_IDS.map((i) => PLACES[i]);
 const byMode = new Map(PLACE_LIST.map((p) => [p.mode, p]));
 export const placeOf = (m: GameModeId): Place => byMode.get(m)!;
 
-/** The river runs across the whole map. Bridges are the way over. */
-export const RIVER = { z0: 20, z1: 27 };
-export const BRIDGES = [-45, 0, 45] as const;
-/** Footpaths, as lines of points. Only for looks: you can walk anywhere. */
+/** The river winds across the whole map, half * 2 wide. Bridges are the way over. */
+export const RIVER = { mid: 24, sway: 5, len: 24, half: 3.5 } as const;
+export const riverAt = (x: number) => RIVER.mid + RIVER.sway * Math.sin(x / RIVER.len);
+/** the same line for the shaders, which paint the water and keep the grass out of it */
+export const riverGlsl = (x: string) =>
+  `(${RIVER.mid.toFixed(1)} + ${RIVER.sway.toFixed(1)} * sin(${x} / ${RIVER.len.toFixed(1)}))`;
+export const BRIDGES = [-48, 0, 46] as const;
+/** Footpaths, as lines of points. They join every place, and the way to a game follows them. */
 export const PATHS: [number, number][][] = [
+  // the main street
   [
-    [-60, 3],
-    [-45, 5],
-    [-30, 3],
-    [-20, 6],
+    [-64, -11],
+    [-52, -4],
+    [-45, 8],
+    [-34, 7],
+    [-22, 9.5],
     [-13, 7.7],
-    [-4, 6],
-    [6, 5],
+    [-7, 4],
+    [-4, 0.9],
+    [0, 0.3],
+    [4, 0.9],
+    [8, 3.4],
     [13, 4.9],
-    [22, 4],
-    [30, 3],
-    [45, 5],
-    [60, 3],
+    [23, 0],
+    [34, -7],
+    [44, -3],
+    [44.5, 3],
+    [51, 6],
+    [60, 11],
   ],
+  // up to the pavilion and the school
   [
-    [-60, -30],
-    [-45, -26],
-    [-30, -29],
-    [-15, -26],
-    [0, -27],
-    [15, -26],
-    [30, -29],
-    [45, -26],
-    [60, -30],
+    [-52, -4],
+    [-50, -18],
+    [-48, -28],
+    [-38, -35],
+    [-24, -32],
+    [-8, -41],
   ],
-  [
-    [-60, 46],
-    [-45, 36],
-    [-30, 45],
-    [-15, 37],
-    [0, 45],
-    [15, 37],
-    [30, 45],
-    [45, 36],
-    [60, 46],
-  ],
-  [
-    [-45, -26],
-    [-46, -10],
-    [-45, 5],
-    [-45, 20],
-    [-45, 36],
-  ],
-  [
-    [45, -26],
-    [46, -10],
-    [45, 5],
-    [45, 20],
-    [45, 36],
-  ],
+  // the lane under the New Year sign
   [
     [-0.5, -5],
-    [-0.5, -16],
-    [0, -27],
-    [0, -36],
+    [-0.5, -12],
+    [-1, -22],
+    [-2, -32],
+    [-8, -41],
   ],
   [
-    [0, 9],
-    [0, 20],
-    [0, 36],
+    [-1, -22],
+    [10, -25],
+    [23, -27],
+    [23, -45],
+  ],
+  [
+    [23, -27],
+    [38, -29],
+    [48, -32],
+    [54, -35],
+    [62, -27],
+    [63, -17],
+    [78, -15],
+  ],
+  [
+    [60, 11],
+    [75, 9],
+    [79, -3],
+    [78, -15],
+  ],
+  // over the bridges
+  [
+    [-7, 4],
+    [-4.9, 8],
+    [-2.4, 10.8],
+    [0, 12.4],
+    [0, 17],
+    [0, 31],
+    [-8, 37],
+    [-7, 46],
+    [8, 49],
+    [20, 54],
+    [25, 60],
+    [40, 60],
+  ],
+  [
+    [-45, 8],
+    [-48, 13],
+    [-48, 26],
+    [-46, 36],
+    [-50, 45],
+    [-62, 45],
+  ],
+  [
+    [-46, 36],
+    [-44, 49],
+    [-30, 53],
+    [-15, 53],
+    [-7, 46],
+  ],
+  [
+    [51, 6],
+    [47, 15],
+    [46, 23],
+    [46, 35],
+    [55, 40],
+    [57, 49],
+    [70, 47],
+  ],
+  [
+    [57, 49],
+    [52, 59],
+    [40, 60],
   ],
 ];
 
@@ -505,52 +552,84 @@ const SCENERY: Record<PlaceId, Thing[]> = {
 };
 /** The New Year sign over the lane north of the green. */
 export const ARCH = { x: -0.4, z: -9.7, half: 3.1 };
-/** Things along the roads and the river, in world space. */
-const BETWEEN: Thing[] = [
-  ...BRIDGES.map((x) => t('bridge', x, (RIVER.z0 + RIVER.z1) / 2)),
-  ...[-15, 15].flatMap((x) => [
-    t('home', x * 1.06, -14.5, x > 0 ? -0.35 : 0.3, 0.95),
-    t('coco', x * 1.25, -20, x, 1),
-    t('palm', x, 17.4, x, 0.95),
-    t('bush', x * 1.12, 15.8, x),
+/** What grows in the water or on its edge keeps its distance to the river, wherever that bends. */
+const wet = (q: Thing): Thing => ({ ...q, z: q.z + riverAt(q.x) - RIVER.mid });
+const toPath = (x: number, z: number) => {
+  let best = 1e9;
+  for (const p of PATHS)
+    for (let i = 1; i < p.length; i++) {
+      const [ax, az] = p[i - 1],
+        bx = p[i][0] - ax,
+        bz = p[i][1] - az,
+        u = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz)));
+      best = Math.min(best, Math.hypot(x - ax - bx * u, z - az - bz * u));
+    }
+  return best;
+};
+/** how far a point is from the nearest footpath */
+export { toPath as pathDistance };
+/** Things between the places, in world space: a few houses by hand, */
+const SET: Thing[] = [
+  ...BRIDGES.map((x) => t('bridge', x, riverAt(x))),
+  t('home', -65, 9, 0.25),
+  t('home', -75.5, 4, 0.6, 0.95),
+  t('home', -13.5, -20, 0.3, 0.95),
+  t('home', -22, -22.5, -0.2),
+  t('home', 14, -16.5, -0.35, 0.95),
+  t('home', 55, -11.5, -0.1),
+  t('home', -8, 61, 0.15),
+  t('home', 66, 60, -0.3),
+  t('hay', -70.5, 12, 1, 0.9),
+  t('well', -59, 8.5),
+  t('buffalo', -57.5, 15, 0.8),
+  t('hay', 76, 13.5, 2, 0.9),
+  t('buffalo', 69, 18, -0.7),
+  t('scarecrow', 80, 60, 0.3),
+  ...[-76, -66, -57, -38, -27, -16, -7, 9, 21, 32, 56, 68, 80, 89].flatMap((x, i) => [
+    wet(t('reeds', x, RIVER.mid - RIVER.half + 0.25, i)),
+    wet(t('reeds', x + 3.5, RIVER.mid + RIVER.half - 0.3, i + 2)),
+    ...(i % 2 ? [wet(t('lotus', x + 2, 22.8 + (i % 3) * 0.8, i))] : []),
   ]),
-  t('home', 46.5, -14, -0.1),
-  t('home', -45.5, -14.5, 0.12),
-  t('mango', -40.5, 13.5, 1, 1.1),
-  t('mango', 40, 12.5, 4, 1.05),
-  t('mango', 20, 12.6, 3),
-  t('mango', -21.5, 13, 2, 1.1),
-  t('coco', -36.5, 16.5, 1),
-  t('coco', 53, 15.5, 2),
-  t('coco', -54, 16, 3),
-  t('coco', 35.5, 17, 5),
-  t('hay', 52, 12, 1, 0.9),
-  t('buffalo', -50, 12.4, 0.8),
-  t('palm', 17.5, -30.5, 2),
-  t('palm', -16.5, -31, 4),
-  t('mango', 45.5, -36, 2, 1.15),
-  t('mango', -45.5, -37, 5, 1.1),
-  t('banana', 16, -42, 2),
-  t('banana', -15, -43, 1),
-  t('coco', 15.5, 47, 2),
-  t('coco', -15.5, 48, 4),
-  t('mango', 45.5, 47, 1, 1.1),
-  t('mango', -44.5, 48, 3, 1.15),
-  t('banana', -18, 53, 3),
-  t('bush', 18.5, 52),
-  ...[-66, -52, -38, -25, -13, 13, 24, 38, 52, 66].flatMap((x, i) => [
-    t('reeds', x, RIVER.z0 + 0.25, i),
-    t('reeds', x + 4.5, RIVER.z1 - 0.3, i + 2),
-    ...(i % 2 ? [t('lotus', x + 2, 22.3 + (i % 3) * 0.8, i)] : []),
-  ]),
-  t('boat', -20, 23.2, 1.5),
-  t('boat', 56, 23.8, 1.65),
+  wet(t('boat', -22, 23.6, 1.45)),
+  wet(t('boat', 62, 24.2, 1.65)),
 ];
+/** and trees and bushes sown wherever nothing else stands, always in the same spots. */
+function sow(n: number): Thing[] {
+  let seed = 7;
+  const r = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    },
+    kinds: [Kind, number][] = [
+      ['mango', 3.6],
+      ['coco', 2.4],
+      ['bush', 1.6],
+      ['palm', 2.4],
+      ['mango', 3.6],
+      ['banana', 1.8],
+      ['bloom', 1.4],
+      ['rock', 1.4],
+    ],
+    out: Thing[] = [];
+  for (let i = 0; i < 6000 && out.length < n; i++) {
+    const x = EDGE.x0 + r() * (EDGE.x1 - EDGE.x0),
+      z = EDGE.z0 + r() * (EDGE.z1 - EDGE.z0),
+      [k, room] = kinds[out.length % kinds.length];
+    if (Math.abs(z - riverAt(x)) < RIVER.half + 1.6 || toPath(x, z) < room) continue;
+    // not in a playing ground, its scenery, or the picture taken from the south of it
+    if (PLACE_LIST.some((p) => Math.abs(x - p.x) < 15 && z > p.z - 19.5 && z < p.z + 17)) continue;
+    if (SET.some((q) => q.kind !== 'reeds' && q.kind !== 'lotus' && Math.hypot(q.x - x, q.z - z) < 4 + room)) continue;
+    if (out.some((q) => Math.hypot(q.x - x, q.z - z) < 1.5 + room)) continue;
+    out.push(t(k, x, z, r() * 6.28, 0.9 + r() * 0.3));
+  }
+  return out;
+}
+const BETWEEN: Thing[] = [...SET, ...sow(64)];
 /** Trees on the horizon. They close the view all the way round. */
 const HORIZON: Thing[] = Array.from({ length: 96 }, (_, i) => {
   const a = (i / 96) * Math.PI * 2,
     k = 1 + ((i * 37) % 11) / 45;
-  return t('hedge', Math.sin(a) * 118 * k, 2 + Math.cos(a) * 106 * k, i, 0.75 + ((i * 53) % 9) / 16);
+  return t('hedge', 5 + Math.sin(a) * 120 * k, 2 + Math.cos(a) * 108 * k, i, 0.75 + ((i * 53) % 9) / 16);
 });
 
 const square = (q: Thing) => `${Math.round(q.x / 40)},${Math.round(q.z / 40)}`;
@@ -565,7 +644,12 @@ export const GROUPS: { id: PlaceId | 'between' | 'horizon'; x: number; z: number
     id: p.id,
     x: p.x,
     z: p.z,
-    things: SCENERY[p.id].map((q) => ({ ...q, x: q.x + p.x, z: q.z + p.z })),
+    things: SCENERY[p.id].map((q) =>
+      // written for a place 20 m south of the water
+      q.kind === 'reeds' || q.kind === 'lotus' || q.kind === 'boat'
+        ? wet({ ...q, x: q.x + p.x, z: q.z + RIVER.mid + 20 })
+        : { ...q, x: q.x + p.x, z: q.z + p.z },
+    ),
   })),
   // in squares, so the far side of the map can be skipped
   ...[...new Set(BETWEEN.map(square))].map((k) => {
@@ -632,15 +716,23 @@ export const HOUSE_SOLIDS: Solid[] = [
     lens: true,
   },
 ];
+/** The water, in short pieces that follow the bends, with a gap at every bridge. */
 const RIVER_SOLIDS: Solid[] = [EDGE.x0 - 4, ...BRIDGES.flatMap((b) => [b - 1.42, b + 1.42]), EDGE.x1 + 4]
   .reduce<[number, number][]>((a, v, i, all) => (i % 2 ? [...a, [all[i - 1], v]] : a), [])
-  .map(([a, b]) => ({
-    x: (a + b) / 2,
-    z: (RIVER.z0 + RIVER.z1) / 2,
-    hx: (b - a) / 2,
-    hz: (RIVER.z1 - RIVER.z0) / 2 - 0.45,
-    yaw: 0,
-  }));
+  .flatMap(([a, b]) => {
+    const n = Math.ceil((b - a) / 3);
+    return Array.from({ length: n }, (_, i) => {
+      const x0 = a + ((b - a) * i) / n,
+        x1 = a + ((b - a) * (i + 1)) / n;
+      return {
+        x: (x0 + x1) / 2,
+        z: (riverAt(x0) + riverAt(x1)) / 2,
+        hx: (x1 - x0) / 2,
+        hz: RIVER.half - 0.45,
+        yaw: 0,
+      };
+    });
+  });
 export const MAP_SOLIDS: Solid[] = [
   ...GROUPS.filter((g) => g.id !== 'horizon').flatMap((g) => g.things.flatMap(solidsOf)),
   ...HOUSE_SOLIDS,

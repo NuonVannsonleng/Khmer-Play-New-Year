@@ -4,7 +4,7 @@ Fifteen Khmer New Year games across one open 3D village, in English and Khmer. P
 
 **Play it: https://nuonvannsonleng.github.io/Khmer-Play-New-Year/**
 
-![The village](docs/evidence/hub-desktop.jpg)
+![The village](docs/evidence/menu-desktop.jpg)
 
 ## Run it
 
@@ -25,8 +25,13 @@ For the production version: `npm run build`, then `npm start`. Set `NEXT_PUBLIC_
 | Look        | Drag                                | Slide your right thumb |
 | Jump        | Space                               | Jump button            |
 | Join a game | Step into its circle, then E        | Step in, then tap Play |
+| Dance       | E near the fruit table              | Join the dance         |
 
-Every game has its own place: the green, the pagoda, the school yard, the river beach, the market, the farm and more. **All games** lists the fifteen and can take you to one. The small **map** (M) shows where you are and jumps to any place.
+Every game has its own place: the green, the pagoda, the school yard, the river beach, the market, the farm and more. **All games** lists the fifteen. **Show me the way** puts a map point on one, with arrows on the ground to follow, and **Take me there now** jumps to it. The small **map** (M) does the same.
+
+**The dance.** You arrive by a round table of fruit with villagers dancing romvong around it. Join in, and walk off whenever you like.
+
+**The menu.** The game opens with Play, Play online, Character and Settings. Press the logo to come back to it.
 
 **The house.** Climb the steps. Sit on the stool, bed or hammock, switch the lamp and fan, and press **Arrange the house** to add, move, turn (R) or put away furniture. It is remembered on your device.
 

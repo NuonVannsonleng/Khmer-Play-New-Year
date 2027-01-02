@@ -11,6 +11,7 @@ import { VillageMap } from './Home';
 import { Confirm, Match } from './Match';
 import { Badges, Rules, Settings } from './Panels';
 import { NetCards, RoomPanel } from './Room';
+import { Menu } from './Menu';
 import { Setup } from './Setup';
 import { Teach } from './Teach';
 import { Walk } from './Walk';
@@ -20,6 +21,7 @@ const Stage = dynamic(() => import('./Stage'), { ssr: false });
 export function App() {
   const screen = useSession((s) => s.screen),
     overlay = useSession((s) => s.overlay),
+    menu = useSession((s) => s.menu),
     { locale, theme, motion, sound, levels, met, ready, load } = usePrefs(),
     stage = useSession((s) => s.stage);
   useEffect(() => {
@@ -76,16 +78,20 @@ export function App() {
     document.addEventListener('click', f, true);
     return () => document.removeEventListener('click', f, true);
   }, []);
-  // The first visit opens with "pick a friend". Everything else can wait until you are standing in the yard.
+  // The first time you step into the yard, you pick a friend. Everything else can wait.
   useEffect(() => {
-    if (ready && !met && stage === 'ready' && screen === 'hub' && !overlay) session.overlay({ kind: 'friend' });
-  }, [ready, met, stage, screen, overlay]);
+    if (ready && !met && stage === 'ready' && screen === 'hub' && !overlay && !menu) session.overlay({ kind: 'friend' });
+  }, [ready, met, stage, screen, overlay, menu]);
   // a friend's link brings you to their room, as soon as you have chosen who to be
   const [code, setCode] = useState<string | null>(null);
   useEffect(() => {
     if (!ready || stage !== 'ready') return;
     const f = () => {
-      if (useNet.getState().status === 'off') setCode(online.resume());
+      if (useNet.getState().status !== 'off') return;
+      const c = online.resume();
+      setCode(c);
+      // someone with an invitation wants to be there, not in a menu
+      if (c) session.menu(false);
     };
     f();
     window.addEventListener('hashchange', f);
@@ -100,7 +106,7 @@ export function App() {
   return (
     <>
       {ready && <Stage full />}
-      {ready && (screen === 'hub' ? <Walk /> : <Match />)}
+      {ready && (screen === 'match' ? <Match /> : menu ? <Menu /> : <Walk />)}
       <NetCards />
       {overlay?.kind === 'room' && <RoomPanel code={overlay.code} />}
       {overlay?.kind === 'games' && <Games mode={overlay.mode} />}

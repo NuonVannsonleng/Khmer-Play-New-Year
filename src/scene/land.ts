@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { asset } from '@/url';
 import { newYearSign } from './sign';
 import { HOUSE } from '@/village/house';
-import { GROUPS, type Kind, PATHS, PLACE_LIST, SHAPES, type Thing } from '@/village/map';
+import { GROUPS, type Kind, PATHS, PLACE_LIST, PLACES, SHAPES, type Thing } from '@/village/map';
 import { loadGlb } from './assets';
 import { type Eye, Scatter, type Tier } from './lod';
 import type { World } from './world';
@@ -45,8 +45,9 @@ export function paintGround(): [THREE.CanvasTexture, THREE.CanvasTexture] {
     spot(e, p.x, p.z + 0.5, p.rx * 1.35, p.rz * 1.4, c);
   }
   // wide fields behind the farm and the hayfield, and the river's beach
-  spot(e, 60, -48, 26, 15, '0,0,255');
-  spot(e, 62, -9, 24, 13, '0,0,255');
+  const { hayfield: h, farm: f } = PLACES;
+  spot(e, h.x, h.z - 10, 16, 14, '0,0,255');
+  spot(e, f.x + 1, f.z - 9, 17, 12, '0,0,255');
   e.lineCap = e.lineJoin = 'round';
   for (const line of PATHS)
     for (const [w, a] of [

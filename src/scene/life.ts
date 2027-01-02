@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RIVER } from '@/village/map';
+import { RIVER, riverGlsl } from '@/village/map';
 import { type Quality, TIERS } from './lod';
 
 type Uniforms = Record<string, { value: unknown }>;
@@ -94,7 +94,7 @@ keep *= 1. - smoothstep(${(TILE / 2 - 6).toFixed(1)}, ${(TILE / 2 - 0.5).toFixed
 keep *= 1. - smoothstep(.1, .34, max(em.r, max(em.g, em.b)));
 keep *= smoothstep(11.6, 13.2, length(mp * vec2(.86, 1.05) - vec2(0., .6)));
 keep *= 1. - smoothstep(.2, .42, texture2D(uShadeG, uvm).r);
-keep *= max(step(mp.y, ${(RIVER.z0 - 1.4).toFixed(1)}), step(${(RIVER.z1 + 1.4).toFixed(1)}, mp.y));
+keep *= step(${(RIVER.half + 1.4).toFixed(1)}, abs(mp.y - ${riverGlsl('mp.x')}));
 float cs = cos(off.z), sn = sin(off.z); vec3 transformed = vec3(position.x * cs + position.z * sn, position.y, -position.x * sn + position.z * cs) * keep;
 float gust = sin(uTime * 1.9 + mp.x * .55 + mp.y * .4) + .5 * sin(uTime * 4.1 + mp.x * 1.7 + off.z);
 transformed.xz += (uWind * .5 + vec2(.05)) * gust * tip * tip * .16 * keep; transformed.xz += mp - uShift;

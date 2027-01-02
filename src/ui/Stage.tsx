@@ -234,6 +234,7 @@ export default function Stage({ full }: { full: boolean }) {
   const t = useT(),
     stage = useSession((s) => s.stage),
     screen = useSession((s) => s.screen),
+    menu = useSession((s) => s.menu),
     selected = useSession((s) => s.selected),
     [key, setKey] = useState(0),
     [gl, setGl] = useState(hasWebGL);
@@ -260,7 +261,7 @@ export default function Stage({ full }: { full: boolean }) {
         </Canvas>
       )}
       <Insets full={full} />
-      {screen === 'match' ? <CourtInput /> : <WalkInput />}
+      {screen === 'match' ? <CourtInput /> : menu ? null : <WalkInput />}
       {stage === 'boot' && <Loading />}
       {(stage === 'nowebgl' || stage === 'error' || stage === 'lost') && (
         <div role="alert" className="absolute inset-0 z-40 grid place-items-center overflow-y-auto bg-[#1b232c] p-4">

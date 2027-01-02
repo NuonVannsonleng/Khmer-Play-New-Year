@@ -6,6 +6,7 @@ import { modeKey, translate, type Locale } from '@/i18n';
 import { control } from '@/village/control';
 import { indoors, upstairs } from '@/village/house';
 import { MAP_FLOORS, MAP_SOLIDS } from '@/village/map';
+import { TABLE } from '@/village/romvong';
 import { arrival, FAR, nearest, SPAWN, type Spot, SPOT_LIST, SPOTS } from '@/village/spots';
 import { clearDistance, groundAt, SOLIDS, type Solid, WALK, Walker } from '@/village/walk';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -16,7 +17,10 @@ import { Home } from './home';
 import { Chhoung, groundRing, redWeave, Rope, seat, seedGeometry, shellGeo } from './props';
 import { TIERS } from './lod';
 import { type CastId, damp, disposeTree, EVERYONE, v3 } from './view';
+import { Romvong } from './romvong';
+import { Waypoint } from './waypoint';
 import type { World } from './world';
+import { useHome } from '@/store/home';
 import { asset } from '@/url';
 
 /** Nobody stands in two places you could see at once. */
@@ -127,6 +131,9 @@ export class Village {
   /** the game someone asked to be taken to */ heading: GameModeId | null = null;
   readonly cam = { at: v3(0, 1.3, 9), yaw: 0, pitch: 0.26, tilt: 0.26, dist: 5.4, want: 5.4, free: 9 };
   readonly home: Home;
+  readonly romvong: Romvong;
+  /** the opening menu is up; where you stood before it */ private titled: { x: number; z: number; yaw: number } | null = null;
+  /** the map point that leads to a game */ readonly point = new Waypoint();
   private blocks: Solid[] = [];
   private places: Place[] = [];
   private arrow: THREE.Mesh;
@@ -146,18 +153,20 @@ export class Village {
   ) {
     this.walker.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
     this.home = new Home(world, () => this.solidify());
-    this.root.add(this.home.root);
+    this.romvong = new Romvong((id) => this.hooks.make(id, 'far'));
+    this.root.add(this.home.root, this.romvong.root);
     this.arrow = new THREE.Mesh(
       new THREE.ConeGeometry(0.2, 0.36, 4).rotateX(Math.PI),
       new THREE.MeshBasicMaterial({ color: '#c83e37', toneMapped: false }),
     );
     this.target = groundRing(0.16, 0.24, '#fff3dc', 0.9);
     this.arrow.visible = this.target.visible = false;
-    this.root.add(this.arrow, this.target);
+    this.root.add(this.arrow, this.target, this.point.root);
   }
   async build(avatar: AvatarId) {
     await this.world.village();
     this.home.build();
+    this.romvong.build(this.world.tier !== 'high');
     await Promise.all([this.cast(avatar), ...SPOT_LIST.map((s) => this.image(s.mode))]);
     this.relabel(this.label.locale, this.label.done);
   }
@@ -178,6 +187,7 @@ export class Village {
     const t = ++this.token,
       me = await this.hooks.make(avatar, 'me');
     if (t !== this.token) return me.dispose();
+    if (this.romvong.on) this.romvong.leave(this.player);
     this.player?.dispose();
     this.home.forget();
     this.player = me;
@@ -190,8 +200,9 @@ export class Village {
   /** resolves once every friend is at their game */ settled: Promise<void> = Promise.resolve();
   private async hosts(avatar: AvatarId, t: number) {
     const who = (m: GameModeId) => hostOf(m, avatar);
-    await Promise.all(
-      SPOT_LIST.map(async (s) => {
+    await Promise.all([
+      this.romvong.cast(avatar, who('chol-chhoung')),
+      ...SPOT_LIST.map(async (s) => {
         const old = this.places.find((p) => p.spot.mode === s.mode);
         if (old?.who === who(s.mode)) return;
         const a = await this.hooks.make(who(s.mode), 'far');
@@ -201,7 +212,7 @@ export class Village {
         this.places.push(this.place(s, who(s.mode), a));
         this.relabel(this.label.locale, this.label.done);
       }),
-    );
+    ]);
   }
   /** Show exactly these people. Models arrive one by one. */
   people(list: { id: number; name: string; avatar: AvatarId; on: boolean }[]) {
@@ -254,13 +265,21 @@ export class Village {
     }
   }
   private friends(dt: number, me: THREE.Vector3) {
-    const c = this.cam,
-      k = damp(9, dt);
+    const k = damp(9, dt);
     for (const f of this.folk.values()) {
       const a = f.actor,
         to = f.to;
       if (!a || !to) continue;
       const [x, y, z, yaw, sp] = to;
+      if (sp < 0) {
+        this.romvong.other(a, Math.round(-sp) - 1);
+        f.at = a.pos.clone();
+        f.sprite.visible = true;
+        f.air = false;
+        this.finish(f, a, dt, me);
+        continue;
+      }
+      a.modify = null;
       if (!f.at || Math.hypot(f.at.x - x, f.at.z - z) > 4) {
         f.at = v3(x, y, z);
         a.teleport(x, z, yaw, y);
@@ -279,6 +298,12 @@ export class Village {
         if (sp > 0.25 || was > 0.12) a.walk(0.14);
         else if (['walk', 'king', 'sitChat'].includes(a.current) || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
       }
+      this.finish(f, a, dt, me);
+    }
+  }
+  private finish(f: Folk, a: Actor, dt: number, me: THREE.Vector3) {
+    const c = this.cam;
+    if (f.at) {
       a.lookAt = f.at.distanceTo(me) < 4 ? me.clone() : null;
       this.dress(a, f.avatar, f.at.x, f.at.y, f.at.z);
       a.update(dt);
@@ -599,6 +624,7 @@ export class Village {
   /** Walk to a game by itself, for anyone who would rather pick from the list. */
   goTo(m: GameModeId) {
     const s = SPOTS[m];
+    this.dance(false);
     if (this.home.seat) this.home.stand(this.walker);
     this.home.arrange(false);
     if (Math.hypot(this.walker.x - s.x, this.walker.z - s.z) > FAR || this.walker.y > 1) {
@@ -609,6 +635,28 @@ export class Village {
     this.heading = m;
     this.walker.goal = { x: s.x, z: s.z + 0.5, near: 0.55 };
     this.cam.free = 9;
+  }
+  /** Put a map point on a game and show the way there. You walk it yourself. */
+  guide(m: GameModeId | null) {
+    if (m && this.home.seat) this.home.stand(this.walker);
+    if (m) this.home.arrange(false);
+    if (m) this.dance(false);
+    this.point.set(m, m ? this.images.get(m) : undefined);
+    this.walker.goal = null;
+    this.heading = null;
+    this.swing = m ? 1.1 : 0;
+  }
+  /** seconds left to turn the view towards the way */ private swing = 0;
+  /** For the screen: how far it still is, and which way to turn, 0 being straight ahead. */
+  bearing(): { left: number; turn: number } | null {
+    const w = this.point.way;
+    if (!w) return null;
+    const [x, z] = w.ahead(6),
+      dx = x - this.walker.x,
+      dz = z - this.walker.z,
+      s = Math.sin(this.cam.yaw),
+      c = Math.cos(this.cam.yaw);
+    return { left: w.left, turn: Math.atan2(dx * c - dz * s, -dx * s - dz * c) };
   }
   /** Stand right at a game, which is where you return after playing it. */
   standAt(m: GameModeId) {
@@ -625,6 +673,31 @@ export class Village {
   /** E, or the button that says what you can do here */
   act() {
     if (this.player) this.home.press(this.walker, this.player);
+  }
+  /** Behind the opening menu you dance with everyone, and the picture drifts slowly round the table. */
+  title(on: boolean) {
+    const w = this.walker;
+    if (on === !!this.titled) return;
+    if (on) {
+      if (this.home.seat) this.home.stand(w);
+      this.home.arrange(false);
+      this.titled = w.y > 0.5 ? { ...SPAWN } : { x: w.x, z: w.z, yaw: w.yaw };
+      return;
+    }
+    const { x, z, yaw } = this.titled!;
+    this.titled = null;
+    if (this.player) this.dance(false);
+    w.place(x, z, yaw);
+    this.cam.yaw = wrap(yaw + Math.PI);
+    this.cam.at.set(x, 1.3, z);
+    this.cam.free = 9;
+  }
+  /** Into the circle, or out of it again. */
+  dance(on = !this.romvong.on) {
+    if (!this.player || on === this.romvong.on) return;
+    if (!on) return this.romvong.leave(this.player);
+    const taken = new Set([...this.folk.values()].map((f) => (f.to && f.to[4] < 0 ? Math.round(-f.to[4]) - 1 : -1)));
+    this.romvong.join(this.walker, this.player, (s) => taken.has(s));
   }
   tap(ndc: THREE.Vector2, camera: THREE.Camera) {
     this.ray.setFromCamera(ndc, camera);
@@ -652,6 +725,10 @@ export class Village {
       C = control,
       reduced = this.hooks.reduced();
     this.t += dt;
+    if (this.titled && this.player && !this.romvong.on) {
+      this.walker.place(TABLE.x, TABLE.z + 3, 0);
+      this.dance(true);
+    }
     // look
     if (C.look.x || C.look.y) c.free = 0;
     c.yaw = wrap(c.yaw - C.look.x);
@@ -670,12 +747,16 @@ export class Village {
       this.home.stand(w);
       C.jump = false;
     }
+    // the dance carries the view round with you
+    if (this.romvong.on && !this.titled && !reduced) c.yaw = wrap(c.yaw + this.romvong.turned);
+    // one step of your own and you are out of the dance
+    if (this.romvong.on && (moving || C.jump || w.goal)) this.dance(false);
     if (C.jump) {
       if (!this.home.busy) w.jump();
       C.jump = false;
     }
     if (moving) this.heading = null;
-    const free = !this.home.seat && !this.home.busy,
+    const free = !this.home.seat && !this.home.busy && !this.romvong.on,
       k = w.update(dt, free ? { x: sx * cy + sy * sn, z: -sx * sn + sy * cy } : { x: 0, z: 0 }),
       x = w.px + (w.x - w.px) * k,
       z = w.pz + (w.z - w.pz) * k,
@@ -683,7 +764,7 @@ export class Village {
       a = this.player,
       sp = w.speed;
     if (!w.goal && this.heading) this.heading = null;
-    const posed = this.home.update(dt, w, a);
+    const posed = this.home.update(dt, w, a) || this.romvong.me(dt, w, a);
     if (!posed) {
       a.pos.set(x, y, z);
       a.yaw = w.yaw;
@@ -774,6 +855,7 @@ export class Village {
     }
     if (!posed) a.lookAt = look;
     a.update(dt);
+    this.romvong.update(dt, w, !near && !posed && !useHome.getState().act, (q, id, px, pz) => this.dress(q, id, px, 0, pz));
     this.friends(dt, head);
     // guides
     const g = this.heading ? SPOTS[this.heading] : null;
@@ -782,6 +864,12 @@ export class Village {
     this.arrow.rotation.y = this.t * 2;
     this.target.visible = !!w.goal && !g;
     if (w.goal) this.target.position.set(w.goal.x, 0.016, w.goal.z);
+    if (this.swing > 0) {
+      this.swing -= dt;
+      const b = this.bearing();
+      if (b && c.free > 0.2) c.yaw = wrap(c.yaw - b.turn * damp(4.5, dt));
+    }
+    this.point.update(dt, x, y, z, { x: c.at.x + Math.sin(c.yaw) * c.dist, z: c.at.z + Math.cos(c.yaw) * c.dist }, reduced);
     // camera: behind you, turning gently as you turn, never through a wall
     if (!reduced && c.free > 1.1 && sp > 0.8) {
       const behind = wrap(w.yaw + Math.PI - c.yaw),
@@ -814,12 +902,23 @@ export class Village {
     const base = groundAt(MAP_FLOORS, x, z, y + 0.05);
     head.set(x, 1.28 + base + (y - base) * 0.45, z);
     c.at.lerp(head, damp(reduced ? 60 : 12, dt));
+    if (this.titled) {
+      const t = reduced ? 0 : this.t;
+      c.yaw = Math.sin(t * 0.11) * 0.5;
+      c.tilt = 0.2;
+      c.dist = narrow ? 9.4 : 7.6;
+      // leave room for the buttons: on the left of a wide screen, at the bottom of a tall one
+      const s = narrow ? 0 : 2.1;
+      c.at.set(TABLE.x - Math.cos(c.yaw) * s, narrow ? 0.1 : 1.45, TABLE.z + Math.sin(c.yaw) * s);
+    }
     this.world.focusShadow(c.at.x - Math.sin(c.yaw) * 4, c.at.z - Math.cos(c.yaw) * 4, 13);
     this.world.lamps(c.at.x, c.at.z);
   }
   dispose() {
     this.token++;
     this.home.dispose();
+    this.point.dispose();
+    this.romvong.dispose();
     this.player?.dispose();
     this.places.forEach((p) => this.drop(p));
     this.places = [];

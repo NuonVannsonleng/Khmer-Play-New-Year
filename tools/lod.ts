@@ -89,6 +89,103 @@ function thin(m: Mesh, want: number, err = 0.06): Mesh {
     );
   return compact({ ...m, idx: Array.from(idx) });
 }
+/**
+ * For things people built. Thinning a house as a whole throws away its roof, because flat boards are the cheapest thing to
+ * lose. So every board is thinned on its own, by a few centimetres at most, and then only the smallest pieces go.
+ */
+function built(m: Mesh, want: number, err: number, tiled = false): Mesh {
+  let n = m.pos.length / 3;
+  const up = Array.from({ length: n }, (_, i) => i),
+    top = (i: number): number => {
+      while (up[i] !== i) i = up[i] = up[up[i]];
+      return i;
+    },
+    seen = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const k = [0, 1, 2].map((r) => Math.round(m.pos[i * 3 + r] * 2000)).join();
+    const o = seen.get(k);
+    if (o === undefined) seen.set(k, i);
+    else up[top(i)] = top(o);
+  }
+  for (let i = 0; i < m.idx.length; i += 3) for (const j of [1, 2]) up[top(m.idx[i + j])] = top(m.idx[i]);
+  const parts = new Map<number, number[]>();
+  for (let i = 0; i < m.idx.length; i += 3) {
+    const k = top(m.idx[i]);
+    let l = parts.get(k);
+    if (!l) parts.set(k, (l = []));
+    l.push(m.idx[i], m.idx[i + 1], m.idx[i + 2]);
+  }
+  // roof tiles lie in rows: five of them become one longer tile
+  const rows = new Map<string, { x0: number; x1: number; lo: number[]; hi: number[]; c: number[] }[]>();
+  for (const [k, idx] of parts) {
+    const vs = [...new Set(idx)],
+      P = vs.map((v) => m.pos.slice(v * 3, v * 3 + 3)),
+      c = [0, 1, 2, 3].map((r) => vs.reduce((q, v) => q + m.col[v * 4 + r], 0) / vs.length);
+    if (!tiled || ![24, 27].includes(idx.length) || c[0] < c[1] * 1.7) continue;
+    parts.delete(k);
+    const lo = P.reduce((q, v) => (v[1] < q[1] ? v : q)),
+      hi = P.reduce((q, v) => (v[1] > q[1] ? v : q)),
+      row = `${Math.sign(lo[2] - hi[2])} ${lo[1].toFixed(2)} ${lo[2].toFixed(2)}`,
+      xs = P.map((v) => v[0]),
+      list = rows.get(row) ?? [];
+    rows.set(row, list);
+    // the front edge of a tile stands a little above the row below
+    list.push({ x0: Math.min(...xs), x1: Math.max(...xs), lo: [0, lo[1] + 0.05, lo[2]], hi, c });
+  }
+  for (const list of rows.values()) {
+    list.sort((p, q) => p.x0 - q.x0);
+    for (let i = 0; i < list.length; i += 5) {
+      const q = list.slice(i, i + 5),
+        next = list[i + 5],
+        x0 = q[0].x0,
+        x1 = next ? next.x0 : q[q.length - 1].x1,
+        { lo, hi } = q[0],
+        b = m.pos.length / 3,
+        s = Math.sign(lo[2] - hi[2]),
+        l = Math.hypot(hi[1] - lo[1], hi[2] - lo[2]),
+        nor = [0, Math.abs(lo[2] - hi[2]) / l, (s * (hi[1] - lo[1])) / l],
+        c = [0, 1, 2, 3].map((r) => q.reduce((v, t) => v + t.c[r], 0) / q.length);
+      for (const [x, e] of [
+        [x0, lo],
+        [x1, lo],
+        [x1, hi],
+        [x0, hi],
+      ] as const) {
+        m.pos.push(x, e[1], e[2]);
+        m.nor.push(...nor);
+        m.col.push(...c);
+        m.uv.push(0, 0);
+      }
+      parts.set(-b, s > 0 ? [b, b + 1, b + 2, b, b + 2, b + 3] : [b, b + 2, b + 1, b, b + 3, b + 2]);
+    }
+  }
+  n = m.pos.length / 3;
+  const pos = new Float32Array(m.pos),
+    at = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) at.set(m.col.slice(i * 4, i * 4 + 3), i * 3);
+  const list = [...parts.values()].map((idx) => {
+    let area = 0;
+    for (let i = 0; i < idx.length; i += 3) {
+      const [a, b, c] = idx.slice(i, i + 3).map((v) => m.pos.slice(v * 3, v * 3 + 3)),
+        u = b.map((v, r) => v - a[r]),
+        w = c.map((v, r) => v - a[r]);
+      area += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2;
+    }
+    const [q] =
+      idx.length <= 36
+        ? [new Uint32Array(idx)]
+        : MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(idx), pos, 3, at, 3, [0.05, 0.05, 0.05], null, 36, err, [
+            'Permissive',
+            'ErrorAbsolute',
+          ]);
+    return { idx: Array.from(q), area };
+  });
+  // the biggest surfaces first, for the triangles they cost
+  list.sort((a, b) => b.area / b.idx.length ** 0.5 - a.area / a.idx.length ** 0.5);
+  const idx: number[] = [];
+  for (const q of list) if (idx.length + q.idx.length <= want * 3) idx.push(...q.idx);
+  return compact({ ...m, idx });
+}
 const meshes = (d: Document) =>
   d
     .getRoot()
@@ -96,6 +193,25 @@ const meshes = (d: Document) =>
     .filter((n) => n.getMesh());
 const kb = (f: string) => `${(statSync(f).size / 1024).toFixed(0)} KB`;
 
+/** things that are put together from boards, tiles and cloth: how many triangles each may keep */
+const BUILT: Record<string, number> = {
+  home: 3000,
+  vihara: 2400,
+  sala: 1300,
+  school: 1300,
+  stage: 1300,
+  stall: 1100,
+  hut: 400,
+  bridge: 720,
+  gate: 300,
+  coop: 500,
+  cart: 500,
+  altar: 900,
+  fence: 160,
+  bench: 60,
+  boat: 200,
+  mats: 200,
+};
 async function scenery(name: string, want: (n: string, t: number) => [number, number]) {
   const d = await files.read(`public/models/${name}.glb`),
     prims: PrimDef[] = [],
@@ -104,7 +220,13 @@ async function scenery(name: string, want: (n: string, t: number) => [number, nu
     const mat = n.getMesh()!.listPrimitives()[0].getMaterial()!,
       tex = mat.getBaseColorTexture();
     const a = read(n),
-      b = tex ? a : thin(a, ...want(n.getName(), tris(a)));
+      board = name === 'kit' && /near$/.test(n.getName()) ? BUILT[n.getName().split(/__|:/)[0]] : 0,
+      house = name === 'home' && /^(base|roof|wall)/.test(n.getName()),
+      b = tex
+        ? a
+        : board || house
+          ? built(a, board || tris(a) * 0.5, 0.03, n.getName().startsWith('home'))
+          : thin(a, ...want(n.getName(), tris(a)));
     lines.push(`${n.getName()} ${tris(a)}>${tris(b)}`);
     prims.push({
       name: n.getName(),
