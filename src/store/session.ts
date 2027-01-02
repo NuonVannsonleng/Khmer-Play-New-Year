@@ -24,6 +24,7 @@ export type Status = 'idle' | 'loading' | 'countdown' | 'active' | 'paused' | 'h
 export type Overlay =
   | null
   | { kind: 'rules'; mode: GameModeId; variant: VariantId }
+  | { kind: 'teach'; mode: GameModeId; variant: VariantId; then(): void }
   | { kind: 'settings' }
   | { kind: 'badges' }
   | { kind: 'setup'; mode: GameModeId; local: boolean; online?: boolean }
@@ -282,6 +283,23 @@ export const session = {
     };
     await session.open(cfg);
   },
+  /** The first time, someone explains the game before it begins. `again`: it was asked for, so explain it anyway. */
+  teach(mode: GameModeId, variant: VariantId, then: () => void, again = false) {
+    audio.unlock();
+    const key = `${mode}:${variant}`;
+    if (!again && usePrefs.getState().taught.includes(key)) return then();
+    session.overlay({
+      kind: 'teach',
+      mode,
+      variant,
+      then() {
+        const p = usePrefs.getState();
+        if (!p.taught.includes(key)) p.set({ taught: [...p.taught, key] });
+        session.overlay(null);
+        then();
+      },
+    });
+  },
   async open(cfg: MatchConfig, at: Seat | null = null) {
     const n = ++opening;
     seat = at;
@@ -420,7 +438,8 @@ export const session = {
     if (o && s.screen === 'match') session.pause();
     set({ overlay: o });
     if (o?.kind === 'rules') void session.preview(o.mode, o.variant);
-    else if (s.overlay?.kind === 'rules') {
+    else if (o?.kind === 'teach') void session.preview(o.mode, o.variant);
+    else if (s.overlay?.kind === 'rules' || s.overlay?.kind === 'teach') {
       director?.closeDemo();
       set({ previewing: null });
     }

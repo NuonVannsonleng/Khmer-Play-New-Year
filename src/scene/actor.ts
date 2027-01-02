@@ -71,6 +71,8 @@ export class Actor {
   private blink = 0;
   private head = { yaw: 0, pitch: 0, eyeYaw: 0, eyePitch: 0 };
   private face?: THREE.SkinnedMesh;
+  private close: THREE.SkinnedMesh[] = [];
+  private far: THREE.SkinnedMesh[] = [];
   private moodW: Record<string, number> = {};
   private chains: {
     bones: string[];
@@ -86,7 +88,11 @@ export class Actor {
   private springsReady = false;
   wind = new V();
 
-  constructor(gltf: GLTF, id: string, opts: { shadows?: boolean; seed?: number } = {}) {
+  constructor(
+    gltf: GLTF,
+    id: string,
+    private opts: { shadows?: boolean; seed?: number; light?: boolean } = {},
+  ) {
     this.id = id;
     this.seed = opts.seed ?? id.length * 7.13 + id.charCodeAt(0);
     this.phase = (this.seed * 0.37) % 1;
@@ -96,26 +102,7 @@ export class Actor {
     this.group.name = `actor-${id}`;
     o.traverse((n) => {
       const m = n as THREE.SkinnedMesh;
-      if (!m.isMesh) return;
-      m.castShadow = opts.shadows ?? true;
-      m.receiveShadow = true;
-      m.frustumCulled = false;
-      if (m.name === 'body') m.material = sharedBody ??= characterMaterial();
-      else if (m.name === 'eyes') {
-        m.material = sharedEyes ??= eyeMaterial();
-        m.castShadow = false;
-      } else if (m.name === 'face') {
-        m.material = sharedFace ??= characterMaterial({ face: true });
-        m.castShadow = false;
-        this.face = m;
-        m.morphTargetInfluences = [...(m.morphTargetInfluences ?? [])];
-      } else {
-        const mat = m.material as THREE.MeshStandardMaterial;
-        if (mat.map) {
-          mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
-          mat.map.anisotropy = 4;
-        }
-      }
+      if (m.isMesh) this.dress(m, !!opts.light);
     });
     this.rig = new Rig(o);
     this.action = IDLES[id] ?? 'idle';
@@ -140,6 +127,65 @@ export class Actor {
     else if (id === 'vannak' || id === 'sreypov')
       chain(['hair2', 'hair3'], B.hair3.clone().add(new V(0.02, id === 'vannak' ? 0.03 : -0.06, 0.01)), 95, 8, 0, 'hair');
     if (id === 'dara') chain(['sash1', 'sash2', 'sash3'], B.sash3.clone().add(new V(0.01, -0.13, 0)), 16, 3.2, 6, 'sash');
+  }
+  private dress(m: THREE.SkinnedMesh, light: boolean) {
+    m.castShadow = this.opts.shadows ?? true;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    (light ? this.far : this.close).push(m);
+    if (m.name === 'body') m.material = sharedBody ??= characterMaterial();
+    else if (m.name === 'eyes') {
+      m.material = sharedEyes ??= eyeMaterial();
+      m.castShadow = false;
+    } else if (m.name === 'face') {
+      m.material = sharedFace ??= characterMaterial({ face: true });
+      m.castShadow = false;
+      this.face = m;
+      m.morphTargetInfluences = [...(m.morphTargetInfluences ?? [])];
+    } else {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat.map) {
+        mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
+        mat.map.anisotropy = 4;
+      }
+    }
+  }
+  /** Give the same bones another body: the detailed one, or the light one for when they are far away. */
+  attach(gltf: GLTF, light: boolean) {
+    const own = (this.close[0] ?? this.far[0]) as THREE.SkinnedMesh,
+      bones = new Map(own.skeleton.bones.map((b) => [b.name, b])),
+      list: THREE.SkinnedMesh[] = [];
+    gltf.scene.traverse((n) => {
+      if ((n as THREE.SkinnedMesh).isSkinnedMesh) list.push(n as THREE.SkinnedMesh);
+    });
+    for (const q of list) {
+      const m = new THREE.SkinnedMesh(q.geometry, q.material);
+      m.name = q.name;
+      m.morphTargetDictionary = q.morphTargetDictionary;
+      m.morphTargetInfluences = q.morphTargetInfluences && [...q.morphTargetInfluences];
+      m.bind(
+        new THREE.Skeleton(
+          q.skeleton.bones.map((b) => bones.get(b.name)!),
+          q.skeleton.boneInverses,
+        ),
+        q.bindMatrix,
+      );
+      this.dress(m, light);
+      own.parent!.add(m);
+    }
+    this.show(this.shown);
+  }
+  get hasClose() {
+    return this.close.length > 0;
+  }
+  private shown: 'close' | 'far' | 'none' = 'close';
+  /** Pick the body that is drawn. */
+  show(k: 'close' | 'far' | 'none') {
+    this.shown = k;
+    const far = (k === 'far' && this.far.length > 0) || !this.close.length;
+    this.group.visible = k !== 'none';
+    for (const m of this.close) m.visible = !far;
+    for (const m of this.far) m.visible = far;
   }
   get pos() {
     return this.group.position;

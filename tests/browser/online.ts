@@ -96,7 +96,33 @@ export async function play(ps: Page[], limit = 240000) {
 export const same = (s: Awaited<ReturnType<typeof play>>) =>
   s.every((x) => x.status === 'result' && !x.desync && x.outcome !== null && x.outcome === s[0].outcome);
 
+/** Both friends are new to the game: each hears the tutorial, and the match starts when both are done. */
+export async function taught(b: Browser) {
+  const A = await host(b, [1280, 800], { taught: [] }),
+    B = await join(b, (await st(A.page)).code, [440, 956], { taught: [], locale: 'km' }, true);
+  await A.page.evaluate(`${K}.session.goTo('chol-chhoung')`);
+  await until(A.page, `${K}.store.getState().near === 'chol-chhoung'`);
+  await A.page.click('.join .btn-main');
+  await A.page.click('dialog button[type=submit]');
+  await A.page.click('dialog.teach [data-skip]');
+  await B.page.click('[data-yes]');
+  await B.page.waitForSelector('dialog.teach');
+  const before = await st(A.page);
+  await B.page.click('dialog.teach [data-skip]');
+  for (const p of [A.page, B.page]) await until(p, `${K}.store.getState().screen === 'match'`);
+  const ok = before.screen === 'hub' && ![...A.errors, ...B.errors].length;
+  await A.page.context().close();
+  await B.page.context().close();
+  return ok;
+}
 if (process.argv[1]?.endsWith('online.ts')) {
+  if (process.argv[2] === 'taught') {
+    const b = await launch(),
+      ok = await taught(b);
+    console.log(ok ? 'ok  ' : 'FAIL', 'two new friends each get the tutorial, then play together');
+    await b.close();
+    process.exit(ok ? 0 : 1);
+  }
   const want = process.argv.slice(2),
     b = await launch();
   let bad = 0;

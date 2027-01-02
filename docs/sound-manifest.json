@@ -4,7 +4,7 @@
   "rights": "Effects are original, with no samples or borrowed melodies. Voices: see credits.md, CC BY-SA 4.0",
   "source": "src/audio/engine.ts",
   "approval": "Not yet heard by a Khmer musician or fluent speaker. None of these is offered as the sound of a named Khmer instrument",
-  "voice": "67 recorded lines by real Khmer speakers, listed in src/tutorial/voices.ts. Calls during play are still captions",
+  "voice": "67 recorded lines by real Khmer speakers, listed in src/tutorial/voices.ts. The rules before each game: 75 lines by a computer voice, listed in src/tutorial/rules.ts. Calls during play are still captions",
   "buses": ["interface", "effects", "crowd", "ambience", "voice"],
   "cues": [
     {

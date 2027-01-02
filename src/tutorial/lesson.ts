@@ -1,6 +1,7 @@
 import type { GameModeId, VariantId } from '@/games/core/types';
-import type { CopyKey } from '@/i18n';
+import { type CopyKey, translate } from '@/i18n';
 import { howKey } from '@/ui/how';
+import { RULES } from './rules';
 import { type Spoken, VOICES } from './voices';
 
 /** One moment of a lesson: either a person speaking, or a short line to read. */
@@ -18,4 +19,13 @@ export function lessonFor(mode: GameModeId, variant: VariantId): Line[] {
   const own = voicesFor(mode, variant),
     talk = narrated(mode, variant) ? own : [...own, ...spoken('newyear').slice(own.length ? 1 : 0, 2)];
   return [...talk.map((voice) => ({ voice })), ...([1, 2, 3] as const).map((n) => ({ read: howKey(mode, variant, n) }))];
+}
+/** The rules and the buttons, said in Khmer: what the tutorial goes through before a game. */
+export const rulesFor = (mode: GameModeId, variant: VariantId): Line[] =>
+  ([1, 2, 3] as const).map((n) => ({ read: howKey(mode, variant, n) }));
+/** The recording that goes with a line, if it has one. */
+export function said(l: Line): { file: string; sec: number; km: string } | null {
+  if ('voice' in l) return l.voice;
+  const r = RULES[l.read];
+  return r ? { ...r, km: translate('km', l.read) } : null;
 }

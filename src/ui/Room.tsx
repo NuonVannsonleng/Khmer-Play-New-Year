@@ -289,7 +289,11 @@ function Ask({ i }: { i: Invite }) {
           </button>
         ) : (
           <>
-            <button className="btn btn-main btn-lg flex-[1.5]" data-yes onClick={() => online.yes(i.id)}>
+            <button
+              className="btn btn-main btn-lg flex-[1.5]"
+              data-yes
+              onClick={() => session.teach(i.mode, i.variant, () => online.yes(i.id))}
+            >
               <Icon n="play" size={24} />
               {t('net.yes')}
             </button>

@@ -1,6 +1,40 @@
 # Test report and known issues
 
-1 January 2027. Windows 11 laptop, RTX 4060, Chrome, production build. Phone sizes were **emulated**. No physical phone, other browser or human playtester has been involved yet.
+2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; version 3.1 has not been tried on either yet.
+
+## Results, version 3.1
+
+| Check                                             | Result                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Typecheck, lint, production build                 | Pass                                                                                       |
+| Rule tests (`npm test`)                           | 307 of 307                                                                                 |
+| Interface checks (`npm run smoke`)                | 354 of 354, including all 26 tutorials on two small screens                                |
+| Alone, laptop size, real key presses              | All 26 games and versions finished                                                         |
+| Shared, iPhone 16 Pro Max size, in Khmer at night | All 26 finished                                                                            |
+| Online, two separate browsers                     | Chol Chhoung, Kham Pekuok and Ram Kaoey agree; two new friends each get the tutorial first |
+| First playable download                           | 3.04 MB (version 3: 5.65 MB)                                                               |
+
+**Why it was slow.** Chrome on this laptop draws with the built-in Intel graphics, not the RTX card, so it is a fair stand-in for a weak device. The village took 27 ms a frame at 1920×1080 and drew 2.35 million triangles.
+
+| Cost of one frame, no frame limit    | Before       | Now, automatic (Medium) | Now, High |
+| ------------------------------------ | ------------ | ----------------------- | --------- |
+| Village, 1920×1080                   | 27 ms        | 9.6 ms                  | 14.5 ms   |
+| Village, iPhone 16 Pro Max size      | not measured | 7.8 ms                  |           |
+| Five games, first seconds, 1920×1080 | not measured | 11 to 15 ms             |           |
+
+Sixty frames a second needs 16.7 ms or less. In normal running, every game has a median of 7 ms at laptop size. With the processor slowed four times the medians are 7 to 14 ms, and the worst single frame was 76 ms, in the village.
+
+**The rule voice.** 75 lines by a computer voice. A Khmer speech recogniser misheard 4% of the letters on average, against 5% for six of our real recordings. The two lines about the jicama are the least clear (16% and 23%).
+
+**Found and fixed in version 3.1**
+
+- A tap before the first picture was drawn could send your friend to a place that does not exist.
+- The tutorial was too tall for small phones held sideways.
+
+**New known issues**
+
+1. An iPhone in Low Power Mode limits Safari to 30 frames a second. No web page can change that.
+2. Nobody who speaks Khmer has listened to the rule voice yet.
 
 ## Results, version 3
 

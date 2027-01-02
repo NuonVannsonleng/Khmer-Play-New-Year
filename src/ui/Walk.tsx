@@ -190,7 +190,7 @@ export function Walk() {
   const t = useT(),
     { locale, sound, seats, done, set } = usePrefs(),
     near = useSession((s) => s.near),
-    lesson = useSession((s) => s.overlay?.kind === 'rules'),
+    lesson = useSession((s) => s.overlay?.kind === 'rules' || s.overlay?.kind === 'teach'),
     stage = useSession((s) => s.stage),
     touch = useSession((s) => s.input === 'touch'),
     pads = usePrefs((s) => s.pads === 'always'),

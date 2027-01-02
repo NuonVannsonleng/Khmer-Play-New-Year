@@ -1,39 +1,24 @@
 import * as THREE from 'three';
 import { audio } from '@/audio/engine';
 import type { AvatarId, GameModeId } from '@/games/core/types';
+import { HOSTS } from '@/games/hosts';
 import { modeKey, translate, type Locale } from '@/i18n';
 import { control } from '@/village/control';
 import { indoors, upstairs } from '@/village/house';
 import { MAP_FLOORS, MAP_SOLIDS } from '@/village/map';
 import { arrival, FAR, nearest, SPAWN, type Spot, SPOT_LIST, SPOTS } from '@/village/spots';
 import { clearDistance, groundAt, SOLIDS, type Solid, WALK, Walker } from '@/village/walk';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Actor } from './actor';
 import type { ClipName } from './clips';
 import { branch, bucket, clayPot, sack, stool } from './festkit';
 import { Home } from './home';
 import { Chhoung, groundRing, redWeave, Rope, seat, seedGeometry, shellGeo } from './props';
+import { TIERS } from './lod';
 import { type CastId, damp, disposeTree, EVERYONE, v3 } from './view';
 import type { World } from './world';
 import { asset } from '@/url';
 
-/** Who looks after which game. Whoever you play as is replaced by the friend left over. */
-const HOSTS: Record<GameModeId, CastId> = {
-  'chol-chhoung': 'dara',
-  'bos-angkunh': 'vannak',
-  'teanh-proat': 'rith',
-  'leak-kanseng': 'bopha',
-  'chab-kon-khlaeng': 'maly',
-  'sdaech-chong': 'veha',
-  'kouh-traloak': 'sreypov',
-  'lort-antaek': 'chan',
-  'kham-pekuok': 'maly',
-  'ram-kaoey': 'sreypov',
-  'boum-teuk': 'rith',
-  pongrat: 'bopha',
-  'lout-bav': 'sokha',
-  'dandeum-sloek': 'sokha',
-  'veay-kaom': 'chan',
-};
 /** Nobody stands in two places you could see at once. */
 function hostOf(m: GameModeId, avatar: CastId): CastId {
   if (HOSTS[m] !== avatar) return HOSTS[m];
@@ -70,9 +55,11 @@ interface Place {
   home: number;
   greet: number;
   step: ((dt: number, t: number) => void) | null;
+  /** time saved up while this friend is far away and moves in bigger steps */ owed: number;
 }
 export interface VillageHooks {
-  make(id: CastId, hi: boolean): Promise<Actor>;
+  make(id: CastId, k: 'me' | 'far'): Promise<Actor>;
+  closer(id: CastId): Promise<GLTF>;
   near(m: GameModeId | null): void;
   reduced(): boolean;
   moved(): void;
@@ -189,7 +176,7 @@ export class Village {
   /** Put the chosen friend under your control. The others walk in as their models arrive, so you can move at once. */
   async cast(avatar: AvatarId) {
     const t = ++this.token,
-      me = await this.hooks.make(avatar, true);
+      me = await this.hooks.make(avatar, 'me');
     if (t !== this.token) return me.dispose();
     this.player?.dispose();
     this.home.forget();
@@ -207,7 +194,7 @@ export class Village {
       SPOT_LIST.map(async (s) => {
         const old = this.places.find((p) => p.spot.mode === s.mode);
         if (old?.who === who(s.mode)) return;
-        const a = await this.hooks.make(who(s.mode), false);
+        const a = await this.hooks.make(who(s.mode), 'far');
         if (t !== this.token) return a.dispose();
         if (old) this.drop(old);
         this.places = this.places.filter((p) => p !== old);
@@ -237,12 +224,13 @@ export class Village {
       };
       this.folk.set(m.id, n);
       void this.hooks
-        .make(m.avatar, false)
+        .make(m.avatar, 'far')
         .then((a) => {
           if (this.folk.get(m.id) !== n) return a.dispose();
           n.actor = a;
           a.mood = 'grin';
-          a.group.visible = n.sprite.visible = false;
+          a.show('none');
+          n.sprite.visible = false;
           a.idle(0);
           this.root.add(a.group, n.sprite);
         })
@@ -276,7 +264,7 @@ export class Village {
       if (!f.at || Math.hypot(f.at.x - x, f.at.z - z) > 4) {
         f.at = v3(x, y, z);
         a.teleport(x, z, yaw, y);
-        a.group.visible = f.sprite.visible = true;
+        f.sprite.visible = true;
       }
       const was = Math.hypot(x - f.at.x, z - f.at.z);
       f.at.lerp(v3(x, y, z), k);
@@ -292,6 +280,7 @@ export class Village {
         else if (['walk', 'king', 'sitChat'].includes(a.current) || (a.current === 'land' && a.time > 0.45)) a.idle(0.22);
       }
       a.lookAt = f.at.distanceTo(me) < 4 ? me.clone() : null;
+      this.dress(a, f.avatar, f.at.x, f.at.y, f.at.z);
       a.update(dt);
       // the name stays readable from across the yard
       const d = Math.hypot(
@@ -304,6 +293,23 @@ export class Village {
       f.sprite.material.opacity = f.on ? 1 : 0.45;
     }
   }
+  /** People close by get their detailed body, fetched the first time someone walks up to them. */
+  private dress(a: Actor, id: CastId, x: number, y: number, z: number) {
+    const e = this.world.eye,
+      d = e.from(x, z),
+      near = TIERS[this.world.tier].person;
+    if (d < near + 4 && !a.hasClose && !this.asked.has(a)) {
+      this.asked.add(a);
+      void this.hooks
+        .closer(id)
+        .then((g) => a.attach(g, false))
+        .catch(() => this.asked.delete(a));
+    }
+    const k = d > 8 && !e.sees(x, y + 0.9, z, 1.3) ? 'none' : d < near ? 'close' : 'far';
+    a.show(k);
+    return k;
+  }
+  private asked = new WeakSet<Actor>();
   private solids(): Solid[] {
     return SPOT_LIST.flatMap((s) => [
       { x: s.host[0], z: s.host[1], r: s.mode === 'sdaech-chong' ? 0.42 : 0.3 },
@@ -349,7 +355,7 @@ export class Village {
     const ring = groundRing(1.28, 1.36, '#fff3dc', 0.55, 64);
     ring.position.set(spot.x, 0.014, spot.z);
     this.root.add(ring);
-    const p: Place = { spot, who, actor, sign, board, tex, ring, home, greet: -9, step: null };
+    const p: Place = { spot, who, actor, sign, board, tex, ring, home, greet: -9, step: null, owed: 0 };
     p.step = this.props(p);
     return p;
   }
@@ -633,7 +639,8 @@ export class Village {
     const k = (this.walker.y - o.y) / d.y,
       x = o.x + d.x * k,
       z = o.z + d.z * k;
-    if (k > 26) return;
+    // a tap before the first picture is drawn has no place on the ground yet
+    if (!(k >= 0 && k <= 26) || !Number.isFinite(x + z)) return;
     const s = SPOT_LIST.find((q) => Math.hypot(q.x - x, q.z - z) < 1.35 || Math.hypot(q.host[0] - x, q.host[1] - z) < 0.7);
     if (s) return this.goTo(s.mode);
     this.heading = null;
@@ -737,15 +744,21 @@ export class Village {
         seen = d < 46,
         props = p.actor.group.userData.props as THREE.Group | undefined;
       // far away, nobody needs to be drawn or moved
-      p.actor.group.visible = p.sign.visible = p.ring.visible = seen;
-      if (props) props.visible = seen;
+      p.sign.visible = p.ring.visible = seen;
+      const body = seen ? this.dress(p.actor, p.who, p.spot.host[0], 0, p.spot.host[1]) : 'none';
+      if (!seen) p.actor.show('none');
+      if (props) props.visible = body !== 'none';
       if (!seen) continue;
       if (!greeting && p.actor.current === 'wave') p.actor.play(DOING[p.spot.mode], { fade: 0.25 });
       p.actor.lookAt = d < 5.5 ? head.clone() : null;
       p.actor.mood = d < 2.6 ? 'laugh' : 'grin';
       if (STANDS(p.spot.mode)) p.actor.turnTo(d < 3.4 ? Math.atan2(dx, dz) : p.home, dt, 5);
-      p.actor.update(dt);
-      if (!greeting || p.spot.mode !== 'lort-antaek') p.step?.(dt, this.t);
+      p.owed += dt;
+      if (body === 'close' || (body === 'far' && p.owed > (d < 20 ? 0.03 : 0.045))) {
+        p.actor.update(p.owed);
+        if (!greeting || p.spot.mode !== 'lort-antaek') p.step?.(p.owed, this.t);
+        p.owed = 0;
+      }
       const on = this.near === p.spot.mode,
         m = p.ring.material as THREE.MeshBasicMaterial;
       m.opacity += ((on ? 0.95 : 0.5) - m.opacity) * damp(8, dt);

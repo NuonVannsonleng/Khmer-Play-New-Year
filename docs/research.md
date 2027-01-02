@@ -69,3 +69,15 @@ Our own 3D studies, next to the material that shaped them:
 ## Second pass, for version 2
 
 Our own notes were written in [independent-pass.md](independent-pass.md) before the upgrade prompt was read. The two accounts are compared in [changes.md](changes.md), and the rule-by-rule result, with sources and doubts, is in [rules-audit.md](rules-audit.md).
+
+## Khmer computer voices, 2 January 2027
+
+Looked for a voice that could say our exact rules. Tested two open models with a separate Khmer recogniser, counting the letters it misheard.
+
+| Voice                                                                     | Licence      | Letters misheard |
+| ------------------------------------------------------------------------- | ------------ | ---------------- |
+| Six of our real recordings, for comparison                                | CC BY-SA 4.0 | 5%               |
+| [Zio TTS](https://huggingface.co/sombochea/zio-tts), several voices       | CC BY-SA 4.0 | 50 to 90%        |
+| [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), best take of each rule | Apache-2.0   | 4%               |
+
+Models built on Meta's MMS were left out because their licences do not allow every use. The recogniser measures clarity only. It says nothing about warmth, accent or stress, so a Khmer speaker should still listen.

@@ -245,6 +245,7 @@ export function Settings() {
           options={[
             { v: 'auto', label: t('settings.qualityAuto') },
             { v: 'high', label: t('settings.qualityHigh') },
+            { v: 'medium', label: t('settings.qualityMedium') },
             { v: 'low', label: t('settings.qualityLow') },
           ]}
           onChange={(quality) => p.set({ quality })}
@@ -301,6 +302,7 @@ export function Settings() {
           {!p.persistent && <p className="mt-2 text-sm text-soft">{t('settings.noStore')}</p>}
           <p className="mt-3 text-sm text-soft">{t('settings.draft')}</p>
           <p className="mt-2 text-sm text-soft">{t('lesson.credit')}</p>
+          <p className="mt-2 text-sm text-soft">{t('teach.credit')}</p>
         </section>
       </div>
     </Dialog>

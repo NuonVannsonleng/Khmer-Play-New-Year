@@ -1,4 +1,9 @@
 import { type Browser, type Page, chromium } from 'playwright-core';
+import { MODE_IDS } from '../../src/games/core/types';
+import { MODES } from '../../src/games/registry';
+
+/** as if every tutorial had been heard, so tests begin in the game itself */
+export const TAUGHT = MODE_IDS.flatMap((m) => MODES[m].variants.map((v) => `${m}:${v}`));
 
 export const BASE = process.env.BASE ?? 'http://localhost:3210';
 export const launch = (): Promise<Browser> =>
@@ -43,7 +48,7 @@ export async function open(
         /* storage off */
       }
     },
-    JSON.stringify({ version: 2, met: true, walked: true, ...saved }),
+    JSON.stringify({ version: 2, met: true, walked: true, taught: TAUGHT, ...saved }),
   );
   await page.goto(`${BASE}/?debug${o.query ?? ''}`, { waitUntil: 'domcontentloaded' });
   return { page, errors };

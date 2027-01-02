@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { MODES } from '@/games/registry';
 import { modeKey } from '@/i18n';
 import { Director } from '@/scene/director';
-import type { Quality } from '@/scene/world';
+import type { Quality } from '@/scene/lod';
+import { firstStep, Pace, stepsFor } from '@/scene/pace';
 import { reducedMotion, usePrefs } from '@/store/prefs';
 import { directorHooks, getDirector, session, useSession } from '@/store/session';
 import { online, useNet } from '@/net/online';
@@ -16,12 +17,38 @@ import { WalkInput } from './Walk';
 import { useT } from './hooks';
 import { asset } from '@/url';
 
-const DPR: Record<Quality, number> = { high: 2, medium: 1.5, low: 1 };
-const firstGuess = (): Quality => {
-  const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8,
-    coarse = window.matchMedia('(pointer: coarse)').matches;
-  return mem <= 3 ? 'low' : coarse || mem <= 4 ? 'medium' : 'high';
-};
+const FIXED: Record<Quality, number> = { high: 2, medium: 1.5, low: 1 };
+const PACE = 'khmer-play-pace';
+/** Begin where this device ended up last time, or where its graphics chip suggests. */
+function pacer(gl: THREE.WebGLRenderer) {
+  const c = gl.getContext(),
+    info = c.getExtension('WEBGL_debug_renderer_info'),
+    gpu = String(c.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : c.RENDERER)),
+    steps = stepsFor(window.devicePixelRatio || 1),
+    first = firstStep(steps, {
+      touch: window.matchMedia('(pointer: coarse)').matches,
+      memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8,
+      gpu,
+    });
+  let at = first;
+  try {
+    const was = JSON.parse(localStorage.getItem(PACE) ?? 'null') as { gpu: string; at: number; day: number } | null;
+    if (was?.gpu === gpu && Date.now() - was.day < 864e5 && was.at > first && was.at < steps.length) at = was.at;
+  } catch {
+    /* storage off */
+  }
+  const pace = new Pace(steps, at, first);
+  return {
+    pace,
+    save() {
+      try {
+        localStorage.setItem(PACE, JSON.stringify({ gpu, at: pace.at, day: Date.now() }));
+      } catch {
+        /* storage off */
+      }
+    },
+  };
+}
 export const hasWebGL = () => {
   if (new URLSearchParams(window.location.search).has('nowebgl')) return false;
   try {
@@ -40,24 +67,34 @@ function Engine() {
     quality = usePrefs((s) => s.quality),
     locale = usePrefs((s) => s.locale),
     done = usePrefs((s) => s.done),
-    slow = useRef({ t: 0, warm: 0 });
-  const auto = useRef<Quality>('high');
-  const apply = (q: Quality) => {
-    setDpr(Math.min(window.devicePixelRatio || 1, DPR[q]));
-    dir.current?.setQuality(q);
+    pacing = useRef<ReturnType<typeof pacer> | null>(null),
+    clock = useRef({ owed: 0, stage: '' });
+  const pick = (pref: Quality | 'auto') => {
+    const step = pref === 'auto' ? pacing.current!.pace.step : { q: pref, dpr: FIXED[pref] };
+    setDpr(Math.min(window.devicePixelRatio || 1, step.dpr));
+    if (dir.current && dir.current.quality !== step.q) dir.current.setQuality(step.q);
+    return step.q;
   };
   useEffect(() => {
-    auto.current = firstGuess();
-    const pref = usePrefs.getState().quality,
-      q = pref === 'auto' ? auto.current : pref;
-    setDpr(Math.min(window.devicePixelRatio || 1, DPR[q]));
+    pacing.current = pacer(gl);
+    const q = pick(usePrefs.getState().quality);
     const d = new Director(scene, camera as THREE.PerspectiveCamera, gl, { ...directorHooks, reduced: reducedMotion }, q);
     dir.current = d;
     d.resize(size.width, size.height);
     d.world.setNight(usePrefs.getState().theme === 'night', true);
     if (new URLSearchParams(window.location.search).has('debug'))
       Object.assign(window, {
-        khmerPlay: { director: d, session, store: useSession, prefs: usePrefs, gl, audio, net: useNet, online },
+        khmerPlay: {
+          pace: pacing.current.pace,
+          director: d,
+          session,
+          store: useSession,
+          prefs: usePrefs,
+          gl,
+          audio,
+          net: useNet,
+          online,
+        },
       });
     const P = usePrefs.getState();
     d.village.relabel(P.locale, P.done);
@@ -105,25 +142,34 @@ function Engine() {
     dir.current?.village.relabel(locale, done);
   }, [locale, done]);
   useEffect(() => {
-    if (dir.current)
-      apply(quality === 'auto' ? auto.current : quality); /* eslint-disable-next-line react-hooks/exhaustive-deps */
+    if (dir.current) pick(quality); /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [quality]);
-  useFrame((_, dt) => {
-    const d = dir.current;
+  // drawing is done here (priority 1), so that fast screens can skip every other picture on modest devices
+  useFrame((state, step) => {
+    const d = dir.current,
+      c = clock.current;
     if (!d) return;
+    const dt = c.owed + step;
+    if (d.quality !== 'high' && !d.unlimited && dt < 0.0104) {
+      c.owed = dt;
+      return;
+    }
+    c.owed = 0;
     directorHooks.countdown(Math.min(dt, 0.1));
     d.frame(dt);
+    state.gl.render(state.scene, state.camera);
     if (quality !== 'auto' || !d.ready || document.hidden) return;
-    const s = slow.current;
-    s.warm += dt;
-    if (s.warm < 4) return;
-    s.t = d.stats.ms > 25 ? s.t + dt : Math.max(0, s.t - dt * 2);
-    if (s.t > 2.5 && auto.current !== 'low') {
-      auto.current = auto.current === 'high' ? 'medium' : 'low';
-      apply(auto.current);
-      s.t = s.warm = 0;
+    const p = pacing.current!,
+      on = d.top ? 'game' : 'walk';
+    if (on !== c.stage) {
+      c.stage = on;
+      p.pace.rest(1.5);
     }
-  });
+    if (p.pace.frame(dt * 1000)) {
+      pick('auto');
+      p.save();
+    }
+  }, 1);
   return null;
 }
 function Insets({ full }: { full: boolean }) {
@@ -132,6 +178,7 @@ function Insets({ full }: { full: boolean }) {
     scheme = useSession((s) => s.hud?.scheme),
     status = useSession((s) => s.status),
     rules = useSession((s) => s.overlay?.kind === 'rules'),
+    teach = useSession((s) => s.overlay?.kind === 'teach'),
     stage = useSession((s) => s.stage),
     input = useSession((s) => s.input),
     pads = usePrefs((s) => s.pads);
@@ -143,6 +190,10 @@ function Insets({ full }: { full: boolean }) {
       if (!d) return;
       const tall = h > w,
         big = input === 'touch' || pads === 'always';
+      if (teach)
+        return d.setInsets(
+          h <= 480 ? { l: 0, r: Math.min(480, w * 0.6), t: 0, b: 0 } : { l: 0, r: 0, t: 64, b: Math.min(430, h * 0.5) },
+        );
       if (!full || (screen === 'hub' && !rules)) return d.setInsets({ l: 0, r: 0, t: 0, b: 0 });
       if (rules)
         return d.setInsets(
@@ -161,7 +212,7 @@ function Insets({ full }: { full: boolean }) {
     f();
     window.addEventListener('resize', f);
     return () => window.removeEventListener('resize', f);
-  }, [full, rules, scheme, screen, status, stage, input, pads]);
+  }, [full, rules, teach, scheme, screen, status, stage, input, pads]);
   return <div ref={size} hidden />;
 }
 function Loading() {

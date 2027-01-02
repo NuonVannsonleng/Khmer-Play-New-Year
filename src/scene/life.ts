@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RIVER } from '@/village/map';
-import type { Quality } from './world';
+import { type Quality, TIERS } from './lod';
 
 type Uniforms = Record<string, { value: unknown }>;
 const TILE = 34,
@@ -176,8 +176,8 @@ void main(){ vec2 mc = uFocus + uShift; vec3 p = position; float k = p.x * 3.7 +
     return new THREE.Points(g, m);
   }
   setQuality(q: Quality) {
-    this.grass.visible = q !== 'low';
-    this.grass.geometry.instanceCount = q === 'high' ? 5200 : 2400;
+    this.grass.visible = TIERS[q].grass > 0;
+    this.grass.geometry.instanceCount = TIERS[q].grass;
     this.flies.visible = q !== 'low';
   }
   update(camera: THREE.Camera, night: number, reduced: boolean) {

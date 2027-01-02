@@ -1,5 +1,14 @@
 # What changed
 
+## Version 3.1: smooth on weak devices, and a spoken tutorial in every game
+
+2 January 2027. Asked for by the owner after trying it on an iPhone 16 Pro Max and an unplugged gaming laptop.
+
+- **Much less to draw.** The village used 2.35 million triangles a frame. It now uses about 190,000 on Medium and 770,000 on High. Far people, houses and trees have light copies, and nothing behind the camera is drawn.
+- **Sky and ground** are far cheaper to colour, and shadows are refreshed less often on weak devices.
+- **It adjusts itself.** The game watches how long frames take and lowers detail or sharpness before you notice. It remembers the answer for a day. “Medium” is a new choice in settings.
+- **A tutorial opens by itself** before the first match of every game and version. A friend from the village tells you the three rules in Khmer, with big captions and your buttons, while the game is shown behind. Skip it, or hear it again from the start screen. Friends who join online get it too.
+
 ## Version 3: fifteen games, an open village, a house and real voices
 
 1 January 2027.

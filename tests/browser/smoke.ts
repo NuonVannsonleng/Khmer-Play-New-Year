@@ -1,6 +1,6 @@
 /** Interface and resilience checks. npx tsx tests/browser/smoke.ts [name,name] — needs the site running on BASE. */
 import type { Page } from 'playwright-core';
-import { type Opened, launch, open, ready } from './lib';
+import { type Opened, launch, open, ready, TAUGHT } from './lib';
 
 type Kp = { khmerPlay: any };
 const only = process.argv[2]?.split(',');
@@ -396,6 +396,101 @@ jobs.audio = async () => {
   check((await state(page)).clock > x.clock + 0.8, 'no audio device: the rhythm game still runs');
   return { page, errors };
 };
+jobs.teach = async () => {
+  // a new player, through the real buttons
+  const o = await open(b, [440, 956], { taught: [], walked: true }, { touch: true }),
+    { page } = o,
+    teach = page.locator('dialog.teach'),
+    ask = async (mode: string) => {
+      await page.evaluate((m) => (window as any).khmerPlay.session.overlay({ kind: 'setup', mode: m, local: false }), mode);
+      await page.locator('dialog[open] button[type=submit]').click();
+    };
+  await ready(page);
+  await ask('chol-chhoung');
+  await teach.waitFor();
+  check((await state(page)).screen === 'hub', 'tutorial: opens by itself before the first match');
+  await page.waitForFunction(() => (window as any).khmerPlay.store.getState().previewing === 'chol-chhoung');
+  check(true, 'tutorial: the game is shown behind it');
+  await page.keyboard.press('Escape');
+  await teach.waitFor({ state: 'detached' });
+  check(
+    (await state(page)).screen === 'hub' &&
+      !(await page.evaluate(() => (window as any).khmerPlay.prefs.getState().taught.length)),
+    'tutorial: closing it goes back to the village and it will be offered again',
+  );
+  await ask('chol-chhoung');
+  const line = page.locator('.teach-line'),
+    heard = [await line.textContent()];
+  // left alone, it goes through every line and then waits
+  for (const end = Date.now() + 40000; Date.now() < end && !(await page.locator('[data-start]').count());) {
+    const x = await line.textContent();
+    if (x !== heard.at(-1)) heard.push(x);
+    await page.waitForTimeout(150);
+  }
+  check(new Set(heard).size >= 3, `tutorial: says every rule without being touched (${new Set(heard).size})`);
+  await page.locator('[data-start]').click();
+  await until(page, 'active');
+  check((await state(page)).screen === 'match', 'tutorial: then the match begins');
+  await page.evaluate(() => (window as any).khmerPlay.session.exit?.());
+  await page.reload();
+  await ready(page);
+  await ask('chol-chhoung');
+  await until(page, 'countdown');
+  check(!(await teach.count()), 'tutorial: does not come back once seen');
+  return o;
+};
+/** Every tutorial on the smallest screens: it speaks, everything can be reached, and it ends on the start button. */
+for (const [n, size] of [
+  ['tall', [360, 640]],
+  ['wide', [667, 375]],
+] as const)
+  jobs[`tutorials-${n}`] = async () => {
+    const o = await open(b, [...size] as [number, number], { taught: [], locale: n === 'tall' ? 'km' : 'en' }, { touch: true }),
+      { page } = o,
+      voices = new Set<string>(),
+      bad: string[] = [];
+    page.on('response', (r) => {
+      const f = /voice\/(rule-[\w-]+)\.mp3/.exec(r.url());
+      if (f && r.ok()) voices.add(f[1]);
+    });
+    await ready(page);
+    await page.mouse.click(size[0] / 2, size[1] / 2);
+    for (const id of TAUGHT) {
+      await page.evaluate((id) => {
+        const [m, v] = id.split(':'),
+          s = (window as any).khmerPlay.session;
+        s.overlay(null);
+        s.teach(m, v, () => {});
+      }, id);
+      const d = page.locator('dialog.teach');
+      await d.waitFor();
+      // the card slides in
+      await page
+        .waitForFunction(() => document.querySelector('.teach-card')!.getBoundingClientRect().bottom <= innerHeight + 1, null, {
+          timeout: 3000,
+        })
+        .catch(() => {});
+      for (let i = 0; i < 4; i++) {
+        const over = await d.evaluate((e) => {
+          const c = e.querySelector('.teach-card')!,
+            r = c.getBoundingClientRect();
+          if (c.scrollWidth > c.clientWidth + 1) return 'wide';
+          if (r.bottom > innerHeight + 1) return 'low';
+          return c.scrollHeight > c.clientHeight + 1 ? `tall by ${c.scrollHeight - c.clientHeight}` : '';
+        });
+        if (over) bad.push(`${id} ${i} ${over}`);
+        await page.waitForTimeout(120);
+        if (i < 3) await d.locator('.lesson-btn').last().click();
+      }
+      if (!(await d.locator('[data-start]').count())) bad.push(`${id} never ends`);
+    }
+    check(
+      !bad.length,
+      `tutorials ${n}: all ${TAUGHT.length} fit the screen and end on the start button ${bad.slice(0, 30).join(', ')}`,
+    );
+    check(voices.size === 75, `tutorials ${n}: every spoken rule was loaded (${voices.size})`);
+    return o;
+  };
 jobs.webgl = async () => {
   const o = await open(b, [390, 844], { locale: 'km' }, { query: '&nowebgl' }),
     { page } = o;

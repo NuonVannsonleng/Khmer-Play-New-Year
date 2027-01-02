@@ -4,7 +4,8 @@ import { newYearSign } from './sign';
 import { HOUSE } from '@/village/house';
 import { GROUPS, type Kind, PATHS, PLACE_LIST, SHAPES, type Thing } from '@/village/map';
 import { loadGlb } from './assets';
-import type { Quality, World } from './world';
+import { type Eye, Scatter, type Tier } from './lod';
+import type { World } from './world';
 
 const SIZE = 1024,
   SPAN = 200,
@@ -121,27 +122,22 @@ export class Land {
   readonly root = new THREE.Group();
   /** the house you can go into, by part */ readonly home = new Map<string, THREE.Mesh>();
   readonly house = new THREE.Group();
-  private parts: { g: THREE.Group; x: number; z: number; far: number }[] = [];
+  private kinds = new Map<string, Scatter>();
   private models = new Map<string, THREE.Mesh>();
+  private full = new Map<string, THREE.BufferGeometry>();
+  private light = new Map<string, THREE.BufferGeometry>();
+  private detailed = false;
   constructor(private world: World) {
     this.house.position.set(HOUSE.x, 0, HOUSE.z);
     this.root.add(this.house);
   }
-  async load() {
-    const [kit, home, crowns] = await Promise.all([
-      loadGlb('kit'),
-      loadGlb('home'),
-      fetch(asset('/models/kit-leaves.json')).then((r) => {
-        if (!r.ok) throw new Error(`kit-leaves ${r.status}`);
-        return r.json() as Promise<Partial<Record<Kind, number[]>>>;
-      }),
-    ]);
-    const geo = new Map<string, THREE.BufferGeometry>();
-    for (const g of [kit, home])
+  /** Models by name, in real size. They arrive quantized, with their size on the node. */
+  private async geometries(files: string[]) {
+    const out = new Map<string, THREE.BufferGeometry>();
+    for (const g of await Promise.all(files.map(loadGlb)))
       g.scene.traverse((n) => {
         const m = n as THREE.Mesh;
         if (!m.isMesh) return;
-        // models arrive quantized, with their real size on the node
         m.updateWorldMatrix(true, false);
         const q = m.geometry.clone();
         for (const k of ['position', 'normal'] as const) {
@@ -151,52 +147,56 @@ export class Land {
           q.setAttribute(k, new THREE.BufferAttribute(f, 3));
         }
         q.applyMatrix4(m.matrixWorld);
-        geo.set(m.name.replace('__', ':'), q);
+        out.set(m.name.replace('__', ':'), q);
       });
-    const o = new THREE.Object3D();
-    for (const g of GROUPS) {
-      const box = new THREE.Group(),
-        kinds = [...new Set(g.things.map((q) => q.kind))],
-        leaves: number[] = [];
-      for (const k of kinds) {
-        const list = g.things.filter((q) => q.kind === k);
-        for (const layer of ['near', 'leaves', 'glow'] as const) {
-          const q = geo.get(`${k}:${layer}`);
-          if (!q) continue;
-          const im = new THREE.InstancedMesh(q, this.world.surface(layer, layer === 'leaves'), list.length);
-          list.forEach((t, i) => {
-            o.position.set(t.x, k === 'lotus' || k === 'boat' ? 0.02 : 0, t.z);
-            o.rotation.y = t.yaw;
-            o.scale.setScalar(t.s);
-            o.updateMatrix();
-            im.setMatrixAt(i, o.matrix);
-          });
-          im.computeBoundingSphere();
-          im.receiveShadow = true;
-          im.castShadow = layer === 'near' ? k !== 'hedge' : layer === 'leaves' && k !== 'rice';
-          im.name = k;
-          box.add(im);
-        }
-        const c = crowns[k];
-        if (c)
-          for (const t of list) {
-            const a = Math.cos(t.yaw),
-              b = Math.sin(t.yaw);
-            for (let i = 0; i < c.length; i += 6)
-              leaves.push(
-                t.x + (c[i] * a + c[i + 2] * b) * t.s,
-                c[i + 1] * t.s,
-                t.z + (-c[i] * b + c[i + 2] * a) * t.s,
-                c[i + 3] + t.yaw,
-                c[i + 4] * t.s,
-                c[i + 5],
-              );
-          }
+    return out;
+  }
+  async load() {
+    const [geo, crowns] = await Promise.all([
+      this.geometries(['kit-far', 'home-far']),
+      fetch(asset('/models/kit-leaves.json')).then((r) => {
+        if (!r.ok) throw new Error(`kit-leaves ${r.status}`);
+        return r.json() as Promise<Partial<Record<Kind, number[]>>>;
+      }),
+    ]);
+    this.light = geo;
+    const o = new THREE.Object3D(),
+      all = GROUPS.flatMap((g) => g.things.map((t) => ({ t, always: g.id === 'horizon' }))),
+      leaves: number[] = [];
+    for (const k of new Set(all.map((q) => q.t.kind))) {
+      const list = all.filter((q) => q.t.kind === k),
+        at = list.map(({ t, always }) => {
+          o.position.set(t.x, k === 'lotus' || k === 'boat' ? 0.02 : 0, t.z);
+          o.rotation.y = t.yaw;
+          o.scale.setScalar(t.s);
+          o.updateMatrix();
+          return { m: o.matrix.clone(), always };
+        });
+      for (const layer of ['near', 'leaves', 'glow'] as const) {
+        const q = geo.get(`${k}:${layer}`);
+        if (!q) continue;
+        const cast = layer === 'near' ? k !== 'hedge' : layer === 'leaves' && k !== 'rice',
+          s = new Scatter(q, this.world.surface(layer, layer === 'leaves'), at, cast, k);
+        this.kinds.set(`${k}:${layer}`, s);
+        this.root.add(s.group);
       }
-      if (leaves.length) this.world.buildFoliage(leaves, box, true);
-      this.root.add(box);
-      this.parts.push({ g: box, x: g.x, z: g.z, far: g.id === 'horizon' ? 1e9 : 1 });
+      const c = crowns[k];
+      if (c)
+        for (const { t } of list) {
+          const a = Math.cos(t.yaw),
+            b = Math.sin(t.yaw);
+          for (let i = 0; i < c.length; i += 6)
+            leaves.push(
+              t.x + (c[i] * a + c[i + 2] * b) * t.s,
+              c[i + 1] * t.s,
+              t.z + (-c[i] * b + c[i + 2] * a) * t.s,
+              c[i + 3] + t.yaw,
+              c[i + 4] * t.s,
+              c[i + 5],
+            );
+        }
     }
+    this.world.buildFoliage(leaves, this.root);
     for (const [k, q] of geo) {
       const [name, layer] = k.split(':') as [string, 'near' | 'leaves' | 'glow' | undefined];
       if (layer && !name.startsWith('item')) continue;
@@ -212,6 +212,15 @@ export class Land {
     this.root.add(newYearSign());
     this.world.land.add(this.root);
   }
+  /** The detailed models, for devices that can draw them. */
+  async detail() {
+    this.full = await this.geometries(['kit', 'home']);
+    for (const [k, s] of this.kinds) {
+      const g = this.full.get(k);
+      if (g) s.detail(g);
+    }
+    for (const [k, m] of this.models) m.geometry = this.full.get(k) ?? m.geometry;
+  }
   /** One piece of furniture, ready to place. */
   item(kind: string) {
     const g = new THREE.Group();
@@ -221,17 +230,21 @@ export class Land {
     }
     return g;
   }
-  /** Skip places too far away to matter. */
-  cull(x: number, z: number, q: Quality) {
-    const far = q === 'high' ? 95 : q === 'medium' ? 78 : 58;
-    for (const p of this.parts) p.g.visible = Math.hypot(p.x - x, p.z - z) < far * p.far + 12;
+  update(eye: Eye, t: Tier) {
+    for (const s of this.kinds.values()) s.update(eye, t);
+    const d = eye.from(HOUSE.x, HOUSE.z),
+      full = t.near > 0 && this.full.size > 0 && d < t.near + 6 + (this.detailed ? 2 : 0);
+    this.house.visible = d < t.far + 8;
+    if (full === this.detailed) return;
+    this.detailed = full;
+    for (const [k, m] of this.home) m.geometry = (full ? this.full : this.light).get(k) ?? m.geometry;
   }
   dispose() {
     this.root.traverse((n) => {
       const m = n as THREE.Mesh;
       if (m.isMesh) m.geometry.dispose();
     });
-    this.models.forEach((m) => m.geometry.dispose());
+    for (const l of [this.full, this.light]) l.forEach((g) => g.dispose());
     this.root.removeFromParent();
   }
 }

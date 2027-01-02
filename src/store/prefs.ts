@@ -23,7 +23,7 @@ export interface Saved {
   theme: 'day' | 'night';
   sound: boolean;
   motion: 'auto' | 'full' | 'less';
-  quality: 'auto' | 'high' | 'low';
+  quality: 'auto' | 'high' | 'medium' | 'low';
   pads: 'auto' | 'always';
   offsetMs: number;
   badges: BadgeId[];
@@ -33,6 +33,7 @@ export interface Saved {
   difficulty: Difficulty;
   assist: boolean;
   practiced: GameModeId[];
+  /** games whose tutorial has been seen, as game:version */ taught: string[];
   /** has picked a friend to walk around as */ met: boolean;
   /** first-time hints already followed */ walked: boolean;
   levels: { effects: number; ambience: number; voice: number };
@@ -87,6 +88,7 @@ export const defaults = (): Saved => ({
   difficulty: 'normal',
   assist: false,
   practiced: [],
+  taught: [],
   met: false,
   walked: false,
   levels: { effects: 1, ambience: 0.6, voice: 1 },
@@ -124,7 +126,7 @@ export function parseSaved(raw: string | null): Saved {
     theme: oneOf(o.theme, ['day', 'night'] as const, d.theme),
     sound: typeof o.sound === 'boolean' ? o.sound : d.sound,
     motion: oneOf(o.motion, ['auto', 'full', 'less'] as const, 'auto'),
-    quality: oneOf(o.quality, ['auto', 'high', 'low'] as const, 'auto'),
+    quality: oneOf(o.quality, ['auto', 'high', 'medium', 'low'] as const, 'auto'),
     pads: oneOf(o.pads, ['auto', 'always'] as const, 'auto'),
     offsetMs: typeof o.offsetMs === 'number' && Math.abs(o.offsetMs) <= 300 ? Math.round(o.offsetMs) : 0,
     badges: subset(o.badges, BADGES),
@@ -134,6 +136,7 @@ export function parseSaved(raw: string | null): Saved {
     difficulty: oneOf(o.difficulty, ['easy', 'normal', 'hard'] as const, 'normal'),
     assist: o.assist === true,
     practiced: subset(o.practiced, MODE_IDS),
+    taught: Array.isArray(o.taught) ? o.taught.filter((x): x is string => typeof x === 'string').slice(0, 80) : [],
     met: o.met === true,
     walked: o.walked === true,
     levels: { effects: unit(lv.effects, 1), ambience: unit(lv.ambience, 0.6), voice: unit(lv.voice, 1) },
@@ -168,6 +171,7 @@ const pick = (s: PrefsState): Saved => ({
   difficulty: s.difficulty,
   assist: s.assist,
   practiced: s.practiced,
+  taught: s.taught,
   met: s.met,
   walked: s.walked,
   levels: s.levels,
@@ -185,7 +189,7 @@ export const usePrefs = create<PrefsState>()((set, get) => ({
     set({ persistent: storage.write(JSON.stringify(pick(get()))) });
   },
   wipe() {
-    get().set({ badges: [], best: {}, done: [], practiced: [] });
+    get().set({ badges: [], best: {}, done: [], practiced: [], taught: [] });
   },
 }));
 export const reducedMotion = () => {

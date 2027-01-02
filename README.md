@@ -1,6 +1,6 @@
 # Khmer Play: New Year · ល្បែងប្រជាប្រិយខ្មែរ
 
-Fifteen Khmer New Year games across one open 3D village, in English and Khmer. Pick a friend, walk around, climb into the house, step into a circle and play: alone against a bot, passing one phone between friends, or online from separate phones. Real Khmer speakers explain eleven of the games out loud. Everything runs in the browser and nothing is stored online.
+Fifteen Khmer New Year games across one open 3D village, in English and Khmer. Pick a friend, walk around, climb into the house, step into a circle and play: alone against a bot, passing one phone between friends, or online from separate phones. Every game begins with a short tutorial that says its rules in Khmer, and real Khmer speakers explain eleven of them in more depth. Everything runs in the browser and nothing is stored online.
 
 **Play it: https://nuonvannsonleng.github.io/Khmer-Play-New-Year/**
 
@@ -32,7 +32,11 @@ Every game has its own place: the green, the pagoda, the school yard, the river 
 
 **The table for the New Year Devada** stands on the green, with another in the house. Light incense and a speaker tells you what is on it.
 
-**Listen first.** “How to play” is a narrated lesson: a person explains, captions follow in your language, and the game plays behind it.
+**The tutorial.** The first time you start a game, a friend tells you its rules in Khmer with captions in your language, while the game is shown behind. Press **Skip** to go straight in, or **Hear the rules in Khmer** to listen again.
+
+**Smoothness.** Picture detail is on Auto: the game measures your device and lowers detail by itself when it needs to. You can choose Low, Medium or High in settings.
+
+**Listen to real people.** “How to play” is a narrated lesson: a person explains, captions follow in your language, and the game plays behind it.
 
 ## The games and their keys
 
@@ -69,7 +73,7 @@ Also inside: **King's Challenges** (Sdaech Chong; 2–6 people) and **Shell Clap
 | `src/games/core/loop.ts`                           | Turns display frames and key presses into fixed steps                                                                                                                                                                                          |
 | `src/scene/`                                       | Characters, pose clips, hand and foot IK, cloth, the courtyard, the director                                                                                                                                                                   |
 | `src/store/`, `src/audio/`, `src/ui/`, `src/i18n/` | Session and preferences, synthesized sound, interface, the two dictionaries                                                                                                                                                                    |
-| `src/tutorial/`, `public/voice/`, `tools/voice/`   | Narrated lessons: the words, the recordings and how they were prepared                                                                                                                                                                         |
+| `src/tutorial/`, `public/voice/`, `tools/voice/`   | Tutorials and narrated lessons: the words, the recordings and how they were prepared                                                                                                                                                           |
 | `tools/`                                           | Generators for every mesh, plus the capture scripts                                                                                                                                                                                            |
 | `art/export/`                                      | The four leads as ordinary glTF files with 58 named animation clips each, for Blender and similar tools                                                                                                                                        |
 | `tests/`                                           | Rule tests, browser checks and an autopilot that plays full matches with real key presses                                                                                                                                                      |

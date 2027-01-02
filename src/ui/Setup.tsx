@@ -27,10 +27,18 @@ export function Setup({ mode, local, online = false }: { mode: GameModeId; local
   const change = (i: number, p: Partial<Player>) => setPlayers((l) => l.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const wear = (i: number, a: AvatarId) =>
     setPlayers((l) => l.map((x, k) => (k === i ? { ...x, avatar: a } : x.avatar === a ? { ...x, avatar: l[i].avatar } : x)));
-  const go = () => {
+  const taught = prefs.taught.includes(`${mode}:${variant}`);
+  const go = (again = false) => {
     if (online) {
-      net.ask(mode, variant, prefs.difficulty, prefs.assist);
-      session.overlay(null);
+      session.teach(
+        mode,
+        variant,
+        () => {
+          net.ask(mode, variant, prefs.difficulty, prefs.assist);
+          session.overlay(null);
+        },
+        again,
+      );
       return;
     }
     if (shown.some((p) => p.kind === 'human' && !p.displayName.trim())) {
@@ -51,7 +59,7 @@ export function Setup({ mode, local, online = false }: { mode: GameModeId; local
           ...prefs.seats.slice(2),
         ],
       });
-    void session.start({ mode, variant, players: list, practice });
+    session.teach(mode, variant, () => void session.start({ mode, variant, players: list, practice }), again);
   };
   return (
     <Dialog
@@ -68,6 +76,12 @@ export function Setup({ mode, local, online = false }: { mode: GameModeId; local
       >
         <Steps mode={mode} variant={variant} />
         <Controls mode={mode} variant={variant} touch={touch || prefs.pads === 'always'} />
+        {taught && (
+          <button type="button" className="btn btn-two btn-lg w-full" data-teach onClick={() => go(true)}>
+            <Icon n="sound" size={24} />
+            {t('teach.again')}
+          </button>
+        )}
         {info.variants.length > 1 && (
           <div>
             <Segments<VariantId>

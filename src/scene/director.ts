@@ -88,6 +88,7 @@ export class Director {
   private freeze = 0;
   disposed = false;
   debugOrbit: number | null = null;
+  /** tests only: draw as often as possible */ unlimited = false;
   /** tests only: run the same fixed steps faster */ speed = 1;
   readonly stats = { ms: 16, worst: 0, frames: 0 };
   private listeners = new Set<(dt: number) => void>();
@@ -101,7 +102,11 @@ export class Director {
     this.quality = quality;
     this.world = new World(scene, gl, quality);
     this.village = new Village(this.world, {
-      make: async (id, hi) => new Actor(await loadGlb(hi && this.quality !== 'low' ? id : `${id}-lo`), id),
+      make: async (id, k) =>
+        k === 'far'
+          ? new Actor(await loadGlb(`${id}-far`), id, { light: true })
+          : new Actor(await loadGlb(this.body(id, true)), id),
+      closer: (id) => loadGlb(this.body(id, false)),
       near: (m) => hooks.near(m),
       moved: () => hooks.moved(),
       reduced: () => hooks.reduced(),
@@ -112,8 +117,21 @@ export class Director {
   async boot(avatar: AvatarId, walk: boolean) {
     await this.world.load();
     if (walk) await this.village.build(avatar);
-    this.ready = true;
     this.staging();
+    if (walk) await this.warm();
+    this.ready = true;
+  }
+  /** Prepare every surface before the first picture, or the first seconds of walking would stutter. */
+  private async warm() {
+    this.village.update(0.001, this.size.w < this.size.h);
+    this.world.cull(this.camera);
+    await this.compile(this.scene, 4000);
+  }
+  private compile(what: THREE.Object3D, ms = 1500) {
+    return Promise.race([
+      this.gl.compileAsync(what, this.camera, this.scene).catch(() => {}),
+      new Promise((r) => setTimeout(r, ms)),
+    ]);
   }
   /** Walking is what happens whenever no game and no demonstration is on. */
   private staging() {
@@ -151,6 +169,10 @@ export class Director {
     this.quality = q;
     this.world.setQuality(q);
   }
+  /** Which model of a person this device gets: sculpted, lighter, or light enough for a phone. */
+  private body(id: CastId, hi: boolean) {
+    return this.quality !== 'high' ? `${id}-mid` : hi ? id : `${id}-lo`;
+  }
   get top() {
     return this.demo ?? this.match;
   }
@@ -166,7 +188,7 @@ export class Director {
     }
     const make = async (id: CastId, hi: boolean) => {
       used.add(id);
-      const g = await loadGlb(hi && this.quality !== 'low' ? id : `${id}-lo`);
+      const g = await loadGlb(this.body(id, hi));
       const a = new Actor(g, id);
       made.push(a);
       return a;
@@ -201,6 +223,13 @@ export class Director {
           }),
         );
       }
+      if (!alive()) {
+        view.dispose();
+        made.forEach((a) => a.dispose());
+        sim.dispose();
+        return null;
+      }
+      await this.compile(root);
       if (!alive()) {
         view.dispose();
         made.forEach((a) => a.dispose());
@@ -385,6 +414,7 @@ export class Director {
       this.cam.at.copy(v.at);
       this.shoot();
     }
+    this.world.cull(this.camera);
     this.hooks.onFrame();
     this.listeners.forEach((f) => f(dt));
   }

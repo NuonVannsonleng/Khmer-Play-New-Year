@@ -118,6 +118,9 @@ class AudioEngine {
   /** Plays one spoken line. Resolves true when it was heard to the end, false when it was cut short or could not play. */
   async say(url: string): Promise<boolean> {
     this.hush();
+    // on an iPhone the silent switch would otherwise mute the narrator
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession) nav.audioSession.type = 'playback';
     const t = this.turn;
     if (!this.unlock()) return false;
     try {

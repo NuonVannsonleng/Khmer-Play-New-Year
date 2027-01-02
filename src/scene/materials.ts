@@ -29,8 +29,10 @@ export function characterMaterial(opts: { face?: boolean } = {}): THREE.MeshStan
           opts.face
             ? ''
             : `float kpFar = clamp(fwidth(vBind.y) * 260.0, 0.0, 1.0);
-        float kpWeave = kpNoise(vBind * 520.0) * 0.6 + kpNoise(vBind * vec3(160.0, 330.0, 160.0)) * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.86 + 0.28 * kpWeave, kpCloth * (1.0 - kpFar));`
+        if (kpCloth * (1.0 - kpFar) > 0.02) {
+          float kpWeave = kpNoise(vBind * 520.0) * 0.6 + kpNoise(vBind * vec3(160.0, 330.0, 160.0)) * 0.4;
+          diffuseColor.rgb *= mix(1.0, 0.86 + 0.28 * kpWeave, kpCloth * (1.0 - kpFar));
+        }`
         }`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kpRough;')

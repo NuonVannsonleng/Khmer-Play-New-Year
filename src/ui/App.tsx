@@ -12,6 +12,7 @@ import { Confirm, Match } from './Match';
 import { Badges, Rules, Settings } from './Panels';
 import { NetCards, RoomPanel } from './Room';
 import { Setup } from './Setup';
+import { Teach } from './Teach';
 import { Walk } from './Walk';
 
 /** The 3D bundle arrives on its own, so the page and its menus are usable first. */
@@ -106,6 +107,9 @@ export function App() {
       {overlay?.kind === 'friend' && <Friend />}
       {overlay?.kind === 'map' && <VillageMap />}
       {overlay?.kind === 'rules' && <Rules mode={overlay.mode} variant={overlay.variant} />}
+      {overlay?.kind === 'teach' && (
+        <Teach key={`${overlay.mode}:${overlay.variant}`} mode={overlay.mode} variant={overlay.variant} done={overlay.then} />
+      )}
       {overlay?.kind === 'settings' && <Settings />}
       {overlay?.kind === 'badges' && <Badges />}
       {overlay?.kind === 'setup' && (
