@@ -86,7 +86,13 @@ export class SdaechSim extends BaseSim<SdaechState> {
       botGot: 0,
     };
     this.hud.roundUnit = this.party ? 'hud.turn' : 'hud.round';
-    this.hud.rounds = this.party ? this.cfg.players.length * R.cycles : this.echo ? R.echoRounds : R.rounds;
+    this.hud.rounds = this.party
+      ? this.crowd
+        ? Math.ceil(this.cfg.players.length / 2)
+        : this.cfg.players.length * R.cycles
+      : this.echo
+        ? R.echoRounds
+        : R.rounds;
     this.say(this.party ? 'sdaech.partyIntro' : this.echo ? 'sdaech.echoIntro' : 'sdaech.cue');
   }
   private go(p: Phase) {
@@ -157,18 +163,25 @@ export class SdaechSim extends BaseSim<SdaechState> {
     this.emit('roundEnd', { i: s.round });
   }
   /* ---- party challenges ---- */
+  /** With more than six people each is king or performer once, and three of them judge. */
+  private get crowd() {
+    return this.cfg.players.length > 6;
+  }
+  private kingOf(round: number) {
+    return (round * (this.crowd ? 2 : 1)) % this.cfg.players.length;
+  }
   private startTurn() {
     const s = this.s,
       n = this.cfg.players.length;
     this.hud.round = s.round + 1;
-    s.king = s.round % n;
-    s.performer = (s.round + 1) % n;
+    s.king = this.kingOf(s.round);
+    s.performer = (s.king + 1) % n;
     s.decree = null;
     s.swapped = false;
     s.passed = null;
     s.yes = 0;
     s.votesIn = 0;
-    s.voters = n - 1;
+    s.voters = this.crowd ? 3 : n - 1;
     this.votes = [];
     s.offers = this.deals[s.round];
     this.ask('decree', s.king, 'decree', s.offers);
@@ -187,6 +200,7 @@ export class SdaechSim extends BaseSim<SdaechState> {
     this.stats[s.performer].performed++;
     this.order = this.cfg.players.map((_, i) => i).filter((i) => i !== s.performer);
     this.order.sort((a, b) => (a === s.king ? -1 : b === s.king ? 1 : a - b));
+    if (this.crowd) this.order = [0, 4, 9].map((k) => this.order[k % this.order.length]);
     this.nextVote();
   }
   private nextVote() {
@@ -262,7 +276,12 @@ export class SdaechSim extends BaseSim<SdaechState> {
     if (c.t !== 'choose') return;
     if (s.phase === 'pick' && c.i >= 0 && c.i < 3) this.lockSecret(c.i);
     else if (s.phase === 'step' && c.i >= 0 && c.i < 3) this.stepForward(c.i);
-    else if (s.phase === 'decree' && (c.i === 0 || c.i === 1)) this.decreeChosen(c.i);
+    else this.choose(c.i);
+  }
+  private choose(i: number) {
+    const s = this.s,
+      c = { i };
+    if (s.phase === 'decree' && (c.i === 0 || c.i === 1)) this.decreeChosen(c.i);
     else if (s.phase === 'perform') {
       if (c.i === 0) this.startVotes();
       else if (c.i === 1 && !s.swapped) {
@@ -319,15 +338,16 @@ export class SdaechSim extends BaseSim<SdaechState> {
         if (s.round >= R.rounds) this.end();
         else this.startRound();
       }
-    } else if (s.phase === 'perform') {
+    } else if (bot && (s.phase === 'decree' || s.phase === 'vote')) this.choose(s.phase === 'vote' ? 1 : 0);
+    else if (bot && s.phase === 'perform') this.choose(2);
+    else if (s.phase === 'perform') {
       this.hud.time = Math.max(0, R.perform - s.pt);
       if (s.pt >= R.perform) this.startVotes();
     } else if (s.phase === 'tally') {
       if (s.pt > 2.6) {
         s.round++;
         if (s.round >= this.hud.rounds) return this.end();
-        const k = s.round % this.cfg.players.length;
-        if (!this.pass(k, 'handoff.king', false)) this.startTurn();
+        if (!this.pass(this.kingOf(s.round), 'handoff.king', false)) this.startTurn();
       }
     } else if (s.phase === 'show') {
       const beat = Math.max(0.5, 0.86 - s.round * 0.07),

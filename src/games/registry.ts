@@ -2,7 +2,7 @@ import type { GameModeId, MatchConfig, Sim, VariantId } from './core/types';
 import { CholClassicSim } from './chol-chhoung/classic';
 import { DuoSim } from './kouh-traloak/duo';
 import { RaceSim } from './kouh-traloak/race';
-import { LeakClassicSim } from './leak-kanseng/classic';
+import { LeakRingSim } from './leak-kanseng/classic';
 import { LortClassicSim } from './lort-antaek/classic';
 import { TeanhClassicSim } from './teanh-proat/classic';
 import { CholSim } from './chol-chhoung/sim';
@@ -190,7 +190,21 @@ export const CLAPS_SOURCE = 'https://intocambodia.org/content/kuos-tro-loak-or-h
 export const isLive = (mode: GameModeId, variant: VariantId) =>
   mode === 'kouh-traloak' ||
   ['kham-pekuok', 'ram-kaoey', 'boum-teuk', 'pongrat', 'lout-bav', 'dandeum-sloek'].includes(mode) ||
-  (variant === 'classic' && ['chol-chhoung', 'teanh-proat', 'chab-kon-khlaeng', 'lort-antaek'].includes(mode));
+  (variant === 'classic' && ['chol-chhoung', 'teanh-proat', 'leak-kanseng', 'chab-kon-khlaeng', 'lort-antaek'].includes(mode));
+
+/** One match holds everybody who wants to play. In the other games friends play in pairs, side by side, and the pairs add up. */
+export const isCrowd = (mode: GameModeId, variant: VariantId) =>
+  variant === 'challenges' ||
+  ['kham-pekuok', 'ram-kaoey', 'boum-teuk', 'pongrat', 'lout-bav', 'dandeum-sloek'].includes(mode) ||
+  (variant === 'classic' && ['bos-angkunh', 'teanh-proat', 'leak-kanseng'].includes(mode));
+
+/** Games where two sides play against each other. In the others everybody plays for themselves. */
+export const isTeams = (mode: GameModeId, variant: VariantId) =>
+  !isCrowd(mode, variant) || ['bos-angkunh', 'teanh-proat', 'kham-pekuok', 'boum-teuk', 'dandeum-sloek'].includes(mode);
+
+/** Which tutorial somebody has heard. Games whose rules have changed are explained once more. */
+export const lesson = (mode: GameModeId, variant: VariantId) =>
+  `${mode}:${variant}${variant === 'classic' && ['bos-angkunh', 'pongrat', 'leak-kanseng'].includes(mode) ? ':2' : ''}`;
 
 /** Every mode is created the same way. Only the seed game waits, for its rigid-body solver. */
 export async function createSim(cfg: MatchConfig): Promise<Sim> {
@@ -198,13 +212,18 @@ export async function createSim(cfg: MatchConfig): Promise<Sim> {
     case 'chol-chhoung':
       return cfg.variant === 'classic' ? new CholClassicSim(cfg) : new CholSim(cfg);
     case 'bos-angkunh': {
-      const [{ BosSim }, { loadRapier }] = await Promise.all([import('./bos-angkunh/sim'), import('./bos-angkunh/physics')]);
-      return new BosSim(cfg, await loadRapier());
+      const [{ BosSim }, { BosClassicSim }, { loadRapier }] = await Promise.all([
+        import('./bos-angkunh/sim'),
+        import('./bos-angkunh/classic'),
+        import('./bos-angkunh/physics'),
+      ]);
+      const lib = await loadRapier();
+      return cfg.variant === 'classic' ? new BosClassicSim(cfg, lib) : new BosSim(cfg, lib);
     }
     case 'teanh-proat':
       return cfg.variant === 'classic' ? new TeanhClassicSim(cfg) : new TeanhSim(cfg);
     case 'leak-kanseng':
-      return cfg.variant === 'classic' ? new LeakClassicSim(cfg) : new LeakSim(cfg);
+      return cfg.variant === 'classic' ? new LeakRingSim(cfg) : new LeakSim(cfg);
     case 'chab-kon-khlaeng':
       return new ChabSim(cfg);
     case 'sdaech-chong':

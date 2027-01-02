@@ -35,15 +35,18 @@ export interface LoutState {
   done: number;
 }
 export class LoutSim extends FestSim<LoutState> {
+  readonly racers: number;
   constructor(c: MatchConfig) {
     super(c);
+    this.racers = Math.max(LOUT.racers, c.players.length);
     this.init();
   }
   protected blank() {
     return { falls: 0, firsts: 0, hops: 0 };
   }
-  private clock = [0, 0];
+  private clock: number[] = [];
   protected begin() {
+    if (!this.hud.turn) this.clock = this.cfg.players.map(() => 0);
     this.hud.roundUnit = 'hud.heat';
     this.hud.rounds = this.local ? 2 : LOUT.heats;
     this.heat(1);
@@ -54,7 +57,7 @@ export class LoutSim extends FestSim<LoutState> {
       pt: 0,
       heat: n,
       done: 0,
-      r: Array.from({ length: LOUT.racers }, () => ({
+      r: Array.from({ length: this.racers }, () => ({
         x: 0,
         from: 0,
         to: 0,
@@ -173,7 +176,7 @@ export class LoutSim extends FestSim<LoutState> {
     this.cfg.players.forEach((_, i) => {
       if (!counts(this, i)) return;
       const r = s.r[i],
-        n = r.place ? LOUT.points[r.place - 1] : 0;
+        n = r.place ? (LOUT.points[r.place - 1] ?? 0) || (this.racers > LOUT.racers ? 1 : 0) : 0;
       if (r.place === 1) this.stats[i].firsts++;
       this.clock[i] += r.place ? r.time || 45 : 90;
       if (n) this.award(`heat${this.hud.turn}-${s.heat}-${i}`, i, n);

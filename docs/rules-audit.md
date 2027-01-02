@@ -1,16 +1,16 @@
 # Rules audit
 
-1 January 2027, for version 2. What each game does, where that comes from, and what we made up.
+2 January 2027, for version 4. What each game does, where that comes from, and what we made up.
 
-**How to read this.** "Accounts" are the pages in [independent-pass.md](independent-pass.md) (S and W numbers), [research.md](research.md) (plain numbers) and section 8 of the supplied `brief-upgrade/MASTER-PROMPT.md` (M numbers). Many of them repeat one 1964 book, which we have not read. "Ours" is a digital convention. **Nobody Cambodian has reviewed the rules, the names or the Khmer text yet, so none of this is an official rule.**
+**How to read this.** "Accounts" are the pages in [independent-pass.md](independent-pass.md) (S and W numbers), [research.md](research.md) (plain numbers) and section 8 of the supplied `brief-upgrade/MASTER-PROMPT.md` (M numbers). Many of them repeat one 1964 book, which we have not read. "Ours" is a digital convention. **The owner has corrected three games from their own memory. Nobody else Cambodian has reviewed the rules, the names or the Khmer text, so none of this is an official rule.**
 
 **Classic** is the default everywhere and follows one documented way of playing. **Arcade** is version 1, unchanged, with its timers, meters and multipliers. Records are saved separately, and old records stay under Arcade.
 
-| Shared by every game                              | Choice                                                                                     |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Teams                                             | Mixed. Most accounts put boys against girls or men against women.                          |
-| Forfeits (carrying, knee knocks, singing, ransom) | Left out. Replaced with a friendly reaction.                                               |
-| Points, match length, controls                    | Ours in every game. No account gives points, except a points account for Bos Angkunh (M3). |
+| Shared by every game                 | Choice                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Teams                                | Girls against boys when friends play online, evened out when the numbers differ. Alone, mixed.           |
+| Forfeits (carrying, singing, ransom) | Left out, except the knee knock in Bos Angkunh and the scarf in Leak Kanseng, which the owner asked for. |
+| Points, match length, controls       | Ours in every game. No account gives points, except a points account for Bos Angkunh (M3).               |
 
 ## 1. Chol Chhoung ចោលឈូង
 
@@ -24,12 +24,12 @@
 
 ## 2. Bos Angkunh បោះអង្គញ់
 
-- **Formation and prop.** Three or five flat brown seeds stand in small hollows in a shallow V, centre seed forward. The throwing line is a scaled 3–4 m away (S5, 4, 5).
-- **Turn.** A seed down means go again. A miss hands the throw over. Fallen seeds stay down.
-- **Win a row.** Side seeds first, the centre last, on a later throw. If the centre falls early, or together with the last side seed, the other side takes the row. Judged once everything stops. Best of three.
-- **Ours.** After six throws each, whoever has felled more takes the row. If equal, a new row is set, four rows at most.
-- **Accounts differ.** S5 describes a fan and six stages, from hand to knee to foot. Ours is one flick from the line, in the centre-last form of IntoCambodia (5, M3).
-- **Changed.** Separate rows and combo points are now Arcade only.
+- **Source for version 4.** The owner of this game, who is Cambodian, described how they play it. That account comes first here. [Visit Angkor](https://www.visit-angkor.org/?p=5128) also describes girls against boys, and the knee knock, called Chous, appears in several accounts.
+- **Formation and prop.** Two teams face each other. Each stands five angkunh side by side in one long row. Teams of more than five stand one for each person.
+- **Turn.** Throw at the other team's row. Knock one down and your team throws again; a miss hands the throw over.
+- **Win.** Count the fallen ones. The winners take two angkunh and knock the losers' knees that many times.
+- **Ours.** Three throws a turn, at most two extra, four turns for each team or more for big teams. If both rows are down and the count is level, both stand up again.
+- **Accounts differ.** Others stand the seeds in a shallow V with a centre seed that must fall last. Version 2 followed that; version 4 does not.
 
 ## 3. Teanh Proat ទាញព្រ័ត្រ
 
@@ -41,12 +41,13 @@
 
 ## 4. Leak Kanseng លាក់កន្សែង
 
-- **Formation and prop.** A ring sitting cross-legged, facing in; one person walks outside with a twisted cloth (S7, S8, 9).
-- **Hiding.** Leave the cloth behind someone and keep walking. Unnoticed for a whole lap: pick it up again, one point. Noticed: run to the empty place. Seated first, one point to you; caught, one to them.
-- **Sitting.** You may not look behind you. The only clue is the walker's empty hand, which you can see only once they are well past. Call and run; a wrong call costs a couple of seconds.
-- **Turn.** Hide and sit alternately, three of each alone; two of each per person when sharing.
-- **Accounts differ.** Another neighbour is chased in one version (10). Some add a small penalty.
-- **Changed.** Version 1 had no sitting turn. Ours: the turn order, and the running buttons.
+- **Source for version 4.** The owner's account, which agrees with [IntoCambodia](https://intocambodia.org/content/leak-kon-saeng-scarf-hidden-game) on the ring, the hiding and the chase.
+- **Formation and prop.** A ring sitting cross-legged, facing in, at least nine people; one walks outside with a twisted cloth (S7, S8, 9).
+- **Hiding.** Leave the cloth behind anybody, at any place in the ring, and keep walking.
+- **Chase.** Whoever finds it behind them runs after the walker and beats them with it, in fun, until the walker sits in the empty seat. The one who had to get up walks next.
+- **Unnoticed.** A whole round without being felt: the walker picks it up again and the sleeper walks next.
+- **Ours.** The time limit, three points for sitting down untouched or an unnoticed round, one for each blow up to three, running on two buttons, and two seconds' wait after looking behind you for nothing.
+- **Accounts differ.** Another neighbour is chased in one version (10).
 
 ## 5. Chab Kon Khlaeng ចាប់កូនខ្លែង
 
@@ -83,15 +84,15 @@ Two different activities share this name, so they are two separate versions.
 
 ## The seven games added in version 3
 
-| Game          | Source                   | Followed                                                                             | Ours                                           |
-| ------------- | ------------------------ | ------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| Kham Pekuok   | IntoCambodia             | Hung at mouth height, no hands, a friend keeps time                                  | 35 seconds, 14 bites, two for the middle       |
-| Ram Kaoey     | Spoken account (D)       | One chair too few, dance while music plays, one chair removed each round             | Five dancers, stools, length of the music      |
-| Boum Teuk     | IntoCambodia; named in D | Mouthfuls of water carried to a bottle                                               | 60 seconds, the cough, spilling                |
-| Pongrat       | IntoCambodia             | Couples in a ring, tapped couple runs the other way, partners change where they meet | First to three                                 |
-| Lout Bav      | IntoCambodia             | Both legs in a sack, a fall is out                                                   | Three races, points for second and third       |
-| Dandeum Sloek | IntoCambodia; D          | Numbered lines, leaves in the middle, touched on the way home loses it               | Teams of four, 13 seconds, first to three      |
-| Veay Kaom     | IntoCambodia; D          | Blindfold, three turns, three swings, shouted directions                             | 40 seconds, more points for breaking it sooner |
+| Game          | Source                      | Followed                                                                                                   | Ours                                                                                      |
+| ------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Kham Pekuok   | IntoCambodia                | Hung at mouth height, no hands, a friend keeps time                                                        | 35 seconds, 14 bites, two for the middle                                                  |
+| Ram Kaoey     | Spoken account (D)          | One chair too few, dance while music plays, one chair removed each round                                   | Five dancers, stools, length of the music. With more than five, several stools go at once |
+| Boum Teuk     | IntoCambodia; named in D    | Mouthfuls of water carried to a bottle                                                                     | 60 seconds, the cough, spilling                                                           |
+| Pongrat       | IntoCambodia, and the owner | Couples all round the ring, any couple can be cut, both run opposite ways, partners change where they meet | 7 couples or more, a time limit, one point for each place won                             |
+| Lout Bav      | IntoCambodia                | Both legs in a sack, a fall is out                                                                         | Three races, points for second and third                                                  |
+| Dandeum Sloek | IntoCambodia; D             | Numbered lines, leaves in the middle, touched on the way home loses it                                     | Teams of four, 13 seconds, first to three. Big teams: every number is called once         |
+| Veay Kaom     | IntoCambodia; D             | Blindfold, three turns, three swings, shouted directions                                                   | 40 seconds, more points for breaking it sooner                                            |
 
 **D** is the Khmer ASR Cultural Dataset (see [credits.md](credits.md)): Cambodians reading short texts about their culture. We read the written sentences; we did not choose by ear. Where it **differs** from our games:
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AvatarId, GameEvent, MatchConfig, Sim } from '@/games/core/types';
+import { type AvatarId, type GameEvent, isGirl, type MatchConfig, type Sim } from '@/games/core/types';
 import type { Actor } from './actor';
 import type { World } from './world';
 
@@ -13,7 +13,7 @@ export interface Shot {
   fov: number;
   ease?: number;
 }
-export type CastId = AvatarId | 'maly' | 'chan' | 'veha';
+export type CastId = AvatarId;
 export const EVERYONE: CastId[] = ['dara', 'vannak', 'sreypov', 'rith', 'bopha', 'sokha', 'maly', 'chan', 'veha'];
 export interface ViewCtx {
   root: THREE.Group;
@@ -39,7 +39,28 @@ export const damp = (k: number, dt: number) => 1 - Math.exp(-k * dt);
 /** Cast the two avatars first, then fill the remaining parts with the other friends in a fixed order. */
 export function castList(cfg: MatchConfig, n: number): CastId[] {
   const a = cfg.players.map((p) => p.avatar as CastId);
-  return [...a, ...EVERYONE.filter((e) => !a.includes(e))].slice(0, n);
+  const out = [...a, ...EVERYONE.filter((e) => !a.includes(e))];
+  // more people than faces: start again from the first friend
+  for (let i = 0; out.length < n; i++) out.push(EVERYONE[i % EVERYONE.length]);
+  return out.slice(0, n);
+}
+/** Two teams. The people come first; friends of the same side (boys or girls) fill each team up to `min`. */
+export function sides(cfg: MatchConfig, min: number): [CastId[], CastId[]] {
+  const t = [0, 1].map((k) => cfg.players.filter((p) => p.team === k).map((p) => p.avatar as CastId)) as [CastId[], CastId[]],
+    girls = (l: CastId[]) => l.filter(isGirl).length * 2 - l.length,
+    // whichever team has more girls is the girls' team
+    d = girls(t[0]) - girls(t[1]),
+    g = d > 0 || (d === 0 && isGirl(t[0][0] ?? '')) ? 0 : 1,
+    used = new Set(t.flat());
+  for (const k of [0, 1] as const) {
+    const pick = (same: boolean) => EVERYONE.filter((e) => (isGirl(e) === (k === g)) === same && !used.has(e));
+    for (const e of [...pick(true), ...pick(false), ...EVERYONE]) {
+      if (t[k].length >= min) break;
+      used.add(e);
+      t[k].push(e);
+    }
+  }
+  return t;
 }
 /** Chalk mark on packed earth. */
 export function chalk(x0: number, z0: number, x1: number, z1: number, w = 0.05, color = '#f6ead8', opacity = 0.62) {

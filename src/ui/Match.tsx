@@ -10,6 +10,7 @@ import { Dialog, Face } from './Dialog';
 import { Icon } from './Icon';
 import { Pads } from './Pads';
 import { say, useMedia, useT } from './hooks';
+import { teamNames, useGroup } from './teams';
 import { asset } from '@/url';
 
 const num = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
@@ -44,6 +45,62 @@ function Seat({ p, i, hud, many }: { p: Player; i: number; hud: Hud; many: boole
     </div>
   );
 }
+/** One side of a big match, with the faces of the first few. */
+function Side({ k, hud, flip }: { k: 0 | 1; hud: Hud; flip?: boolean }) {
+  const t = useT(),
+    cfg = useSession((s) => s.cfg)!,
+    me = useSession((s) => s.me),
+    small = useMedia('(max-width: 480px)'),
+    list = cfg.players.filter((p) => p.team === k),
+    mine = me !== null && cfg.players[me].team === k,
+    n = num(hud.teams?.[k] ?? 0);
+  return (
+    <div
+      data-side={k}
+      className={`hud-card relative flex min-w-0 items-center gap-2 overflow-hidden py-1 pr-3 pl-1 ${flip ? 'flex-row-reverse pr-1! pl-3 text-right' : ''}`}
+    >
+      {mine && <span aria-hidden className="check absolute inset-x-0 top-0 h-[5px]" />}
+      <span aria-hidden className="flex flex-none -space-x-4">
+        {list.slice(0, small ? 1 : 3).map((p) => (
+          <Face key={p.id} id={p.avatar} size={small ? 32 : 40} />
+        ))}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-[15px] leading-snug font-medium max-sm:text-[13px]">
+          {t(mine ? 'team.yours' : teamNames(cfg.players)[k])} <span className="text-soft">({list.length})</span>
+        </span>
+        <span key={n} className="flip block text-[28px] leading-none font-bold tabular-nums max-sm:text-2xl">
+          {n}
+        </span>
+      </span>
+    </div>
+  );
+}
+/** Everybody for themselves, too many to show: you, your place, and whoever is in front. */
+function Own({ hud }: { hud: Hud }) {
+  const t = useT(),
+    cfg = useSession((s) => s.cfg)!,
+    me = useSession((s) => s.me) ?? 0,
+    s = hud.scores,
+    place = 1 + s.filter((x) => x > s[me]).length,
+    top = s.reduce((a, x, i) => (i !== me && (a < 0 || x > s[a]) ? i : a), -1);
+  return (
+    <>
+      <Seat p={cfg.players[me]} i={me} hud={hud} many />
+      <div className="hud-card px-3 py-1 text-center">
+        <span className="block text-[13px] leading-snug font-medium">{t('hud.place')}</span>
+        <span className="block text-xl leading-none font-bold tabular-nums">
+          {place} / {s.length}
+        </span>
+      </div>
+      {top >= 0 && (
+        <div className="max-sm:hidden">
+          <Seat p={cfg.players[top]} i={top} hud={hud} many />
+        </div>
+      )}
+    </>
+  );
+}
 function Wind({ v }: { v: number }) {
   const t = useT(),
     n = Math.abs(v) < 0.1 ? 0 : Math.abs(v) < 1.2 ? 1 : 2;
@@ -67,7 +124,10 @@ function Wind({ v }: { v: number }) {
 function Top({ hud }: { hud: Hud }) {
   const t = useT(),
     cfg = useSession((s) => s.cfg)!,
-    many = cfg.players.length > 2,
+    sides = cfg.players.length > 2 && !!hud.teams,
+    many = cfg.players.length > 2 && !sides,
+    crowd = many && cfg.players.length > (cfg.online ? 4 : 6),
+    group = useGroup(),
     sound = usePrefs((s) => s.sound);
   const info = (
     <div className="hud-card flex flex-col items-center px-3 py-1 text-center max-sm:px-2">
@@ -117,17 +177,23 @@ function Top({ hud }: { hud: Hud }) {
     <div className="flex items-start justify-between gap-1.5 px-2 pt-2 sm:px-4 sm:pt-3">
       {many ? (
         <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {cfg.players.map((p, i) => (
-            <Seat key={p.id} p={p} i={i} hud={hud} many />
-          ))}
+          {crowd ? <Own hud={hud} /> : cfg.players.map((p, i) => <Seat key={p.id} p={p} i={i} hud={hud} many />)}
           {info}
         </div>
       ) : (
         <>
-          <Seat p={cfg.players[0]} i={0} hud={hud} many={false} />
-          {info}
+          {sides ? <Side k={0} hud={hud} /> : <Seat p={cfg.players[0]} i={0} hud={hud} many={false} />}
+          <div className="flex flex-col items-center gap-1">
+            {info}
+            {group && (
+              <p className="hud-card px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap tabular-nums" data-group>
+                {t(group.names[0])} {group.won[0]} : {group.won[1]} {t(group.names[1])}
+              </p>
+            )}
+          </div>
           <div className="flex min-w-0 items-start gap-1.5">
-            {cfg.players[1] && <Seat p={cfg.players[1]} i={1} hud={hud} many={false} />}
+            {sides && <Side k={1} hud={hud} flip />}
+            {!sides && cfg.players[1] && <Seat p={cfg.players[1]} i={1} hud={hud} many={false} />}
             {btns}
           </div>
         </>
@@ -329,11 +395,14 @@ function Paused() {
   const t = useT(),
     { hiddenPause, cfg, me } = useSession(),
     rest = cfg?.players.filter((_, i) => i !== me).map((p) => p.displayName),
+    crowd = (rest?.length ?? 0) > 1,
     sound = usePrefs((s) => s.sound);
   const row = 'btn btn-line w-full';
   return (
     <Dialog kind="sheet" title={t('match.paused')} onClose={() => session.resume()}>
-      {cfg?.online && <p className="mb-3 font-medium">{t('net.menuNote', { name: rest!.join(', ') })}</p>}
+      {cfg?.online && (
+        <p className="mb-3 font-medium">{crowd ? t('net.menuMany') : t('net.menuNote', { name: rest!.join(', ') })}</p>
+      )}
       {hiddenPause && <p className="mb-3 text-soft">{t('match.pausedHidden')}</p>}
       <div className="flex flex-col gap-2">
         <button className="btn btn-main w-full text-lg" autoFocus onClick={() => session.resume()}>
@@ -384,7 +453,8 @@ export function Confirm({ what }: { what: 'exit' | 'restart' }) {
 }
 function Results() {
   const t = useT(),
-    { outcome: o, cfg, newBest, earned, me, again } = useSession(),
+    { outcome: o, cfg, newBest, earned, me, again, hud } = useSession(),
+    group = useGroup(),
     h = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     h.current?.focus();
@@ -394,18 +464,41 @@ function Results() {
     humans = P.filter((p) => p.kind === 'human').length,
     self = me ?? (humans === 1 && P[0].kind === 'human' ? 0 : null),
     w = o.winners[0],
+    teams = P.length > 2 && o.side !== undefined,
+    names = teamNames(P),
     asked = me !== null && again.includes(me),
-    missing = P.filter((_, i) => i !== me && !again.includes(i)).map((p) => p.displayName),
-    keen = P.filter((_, i) => i !== me && again.includes(i)).map((p) => p.displayName);
+    others = P.map((_, i) => i).filter((i) => i !== me && P[i].kind === 'human'),
+    missing = others.filter((i) => !again.includes(i)).map((i) => P[i].displayName),
+    keen = others.filter((i) => again.includes(i)).map((i) => P[i].displayName);
   const title = o.tie
     ? t('result.draw')
-    : self !== null
-      ? w === self
-        ? t('result.youWin')
-        : t('result.youLose', { name: P[w]?.displayName ?? '' })
-      : t('result.win', { name: P[w]?.displayName ?? '' });
+    : teams
+      ? self !== null && P[self].team === o.side
+        ? t('result.teamWins')
+        : t('result.sideWins', { name: t(names[o.side!]) })
+      : self !== null
+        ? w === self
+          ? t('result.youWin')
+          : t('result.youLose', { name: P[w]?.displayName ?? '' })
+        : t('result.win', { name: P[w]?.displayName ?? '' });
   const order = P.map((_, i) => i).sort(
       (a, b) => Number(o.winners.includes(b)) - Number(o.winners.includes(a)) || o.scores[b] - o.scores[a],
+    ),
+    row = (i: number) => (
+      <li key={i} className="flex items-center gap-3 px-3 py-2.5">
+        <Face id={P[i].avatar} size={40} />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 font-semibold">
+            {P[i].displayName}
+            {newBest[i] && <span className="rounded-md bg-gold px-1.5 text-[13px] text-ink">{t('result.newBest')}</span>}
+          </span>
+          <span className="block text-sm text-soft">{t(o.statKey, o.stats[i])}</span>
+        </span>
+        <span className="text-right">
+          <b className="text-2xl leading-none tabular-nums">{num(o.scores[i])}</b>
+          <span className="block text-[13px] text-soft">{t(o.unit)}</span>
+        </span>
+      </li>
     ),
     next = MODE_IDS[(MODE_IDS.indexOf(cfg.mode) + 1) % MODE_IDS.length];
   return (
@@ -417,7 +510,12 @@ function Results() {
       <div className="flex flex-col gap-4 px-5 pb-5">
         <div className="flex items-center gap-4">
           <div className="flex flex-none -space-x-5">
-            {(o.tie ? o.winners.slice(0, 2) : [w ?? 0]).map((i) => (
+            {(o.tie
+              ? [0, 1].map((k) => (teams ? P.findIndex((p) => p.team === k) : o.winners[k]))
+              : teams
+                ? o.winners.slice(0, 3)
+                : [w ?? 0]
+            ).map((i) => (
               <Face key={i} id={P[i].avatar} size={76} className="border-2 border-gold!" />
             ))}
           </div>
@@ -428,24 +526,30 @@ function Results() {
             <p className="text-soft">{t(modeKey(cfg.mode, 'name'))}</p>
           </div>
         </div>
-        <ul aria-label={t('result.scores')} className="divide-y divide-line rounded-[14px] border border-line bg-panel">
-          {order.map((i) => (
-            <li key={i} className="flex items-center gap-3 px-3 py-2.5">
-              <Face id={P[i].avatar} size={40} />
-              <span className="min-w-0 flex-1">
-                <span className="flex flex-wrap items-center gap-x-2 font-semibold">
-                  {P[i].displayName}
-                  {newBest[i] && <span className="rounded-md bg-gold px-1.5 text-[13px] text-ink">{t('result.newBest')}</span>}
-                </span>
-                <span className="block text-sm text-soft">{t(o.statKey, o.stats[i])}</span>
-              </span>
-              <span className="text-right">
-                <b className="text-2xl leading-none tabular-nums">{num(o.scores[i])}</b>
-                <span className="block text-[13px] text-soft">{t(o.unit)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+        {group && (
+          <div className="rounded-[14px] border-2 border-gold bg-panel p-3 text-center" data-group>
+            <p className="text-xl font-bold tabular-nums">
+              {t(group.names[0])} {group.won[0]} : {group.won[1]} {t(group.names[1])}
+            </p>
+            <p className="text-soft">{group.open > 0 ? t('result.pairsOpen', { n: group.open }) : t('result.pairsDone')}</p>
+          </div>
+        )}
+        {(teams ? [o.side === 1 ? 1 : 0, o.side === 1 ? 0 : 1] : [-1]).map((k) => (
+          <div key={k}>
+            {k >= 0 && (
+              <h3 className="mb-1.5 flex items-baseline justify-between px-1 text-lg font-bold">
+                {t(names[k])}
+                {hud?.teams && <span className="text-2xl tabular-nums">{num(hud.teams[k])}</span>}
+              </h3>
+            )}
+            <ul
+              aria-label={k < 0 ? t('result.scores') : t(names[k])}
+              className="divide-y divide-line rounded-[14px] border border-line bg-panel"
+            >
+              {order.filter((i) => k < 0 || P[i].team === k).map(row)}
+            </ul>
+          </div>
+        ))}
         {earned.map((b) => (
           <p key={b} className="flex items-center gap-2 font-medium">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-gold text-ink">
@@ -461,7 +565,13 @@ function Results() {
         <div className="sticky bottom-0 -mx-5 -mb-5 flex flex-col gap-2 border-t border-line bg-page px-5 py-3">
           {me !== null && (asked || keen.length > 0) && (
             <p role="status" className="text-center font-semibold">
-              {asked ? t('net.againWait', { name: missing.join(', ') }) : t('net.againAsk', { name: keen.join(', ') })}
+              {asked
+                ? missing.length > 2
+                  ? t('net.againWaitMany', { n: missing.length })
+                  : t('net.againWait', { name: missing.join(', ') })
+                : keen.length > 2
+                  ? t('net.againAskMany', { n: keen.length })
+                  : t('net.againAsk', { name: keen.join(', ') })}
             </p>
           )}
           <button className="btn btn-main btn-lg w-full" disabled={asked} onClick={() => session.restart()}>

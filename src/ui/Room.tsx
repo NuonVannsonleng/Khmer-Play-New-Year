@@ -1,9 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { AVATARS } from '@/games/core/types';
 import { type CopyKey, modeKey } from '@/i18n';
 import { online, roomLink, useNet } from '@/net/online';
-import { codeFrom, type Invite } from '@/net/room';
+import { codeFrom, type Invite, MAX_PEOPLE } from '@/net/room';
 import { usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Dialog, Face } from './Dialog';
@@ -183,8 +182,10 @@ export function RoomPanel({ code: given }: { code?: string }) {
           <Share code={n.code} />
         </div>
         <div>
-          <h3 className="mb-2 font-semibold">{t('net.here')}</h3>
-          <ul className="flex flex-col gap-2">
+          <h3 className="mb-2 font-semibold">
+            {t('net.here')} ({n.room?.members.length} / {MAX_PEOPLE})
+          </h3>
+          <ul className={n.room && n.room.members.length > 6 ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2'}>
             {n.room?.members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-2">
                 <Face id={m.avatar} size={48} className={m.on ? '' : 'opacity-50'} />
@@ -233,7 +234,7 @@ export function RoomButton() {
         <span className="block text-[17px] font-bold">{inside ? code : t('net.play')}</span>
         {inside && room && (
           <span className="block text-[13px] font-medium text-soft">
-            {room.members.length} / {AVATARS.length}
+            {room.members.length} / {MAX_PEOPLE}
           </span>
         )}
       </span>
@@ -246,11 +247,14 @@ function Ask({ i }: { i: Invite }) {
     who = (id: number) => room?.members.find((m) => m.id === id),
     from = who(i.from),
     mine = i.from === me,
-    said = i.yes.includes(me),
-    party = i.variant === 'challenges';
+    said = i.yes.includes(me);
   if (!from || !room) return null;
   const others = room.members.filter((m) => m.id !== me),
-    nobody = mine && others.length > 0 && others.every((m) => i.no.includes(m.id));
+    nobody = mine && others.length > 0 && others.every((m) => i.no.includes(m.id)),
+    // friends who are free and have not answered yet
+    open = room.members.filter(
+      (m) => m.on && !i.yes.includes(m.id) && !i.no.includes(m.id) && !room.games.some((g) => g.seats.includes(m.id)),
+    );
   return (
     <section className="net-card pop" aria-label={t('net.wants', { name: from.name })}>
       <div className="flex items-center gap-3">
@@ -259,7 +263,9 @@ function Ask({ i }: { i: Invite }) {
           <p role="status" className="text-lg leading-snug font-bold">
             {mine
               ? nobody
-                ? t('net.declined', { name: others[0].name })
+                ? others.length > 1
+                  ? t('net.declinedAll')
+                  : t('net.declined', { name: others[0].name })
                 : t('net.asked')
               : said
                 ? t('net.in', { name: from.name })
@@ -267,15 +273,22 @@ function Ask({ i }: { i: Invite }) {
           </p>
           <p className="text-soft">
             {t(modeKey(i.mode, 'name'))}, {t(variantKey(i.mode, i.variant))}
-            {party && `. ${t('net.joined', { n: i.yes.length })}`}
           </p>
+          {(others.length > 1 || i.yes.length > 1) && (
+            <p className="font-semibold" data-ready>
+              {t('net.joined', { n: i.yes.length })}
+              {(mine || said) &&
+                open.length > 0 &&
+                `. ${open.length > 2 ? t('net.openMany', { n: open.length }) : t('net.waiting', { name: open.map((m) => m.name).join(', ') })}`}
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-2 flex gap-2">
         {mine ? (
           <>
-            {party && (
-              <button className="btn btn-main btn-lg flex-1" disabled={i.yes.length < 2} onClick={() => online.start(i.id)}>
+            {i.yes.length > 1 && (
+              <button className="btn btn-main btn-lg flex-1" data-start onClick={() => online.start(i.id)}>
                 {t('net.startGame')}
               </button>
             )}

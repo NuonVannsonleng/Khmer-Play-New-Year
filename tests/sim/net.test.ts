@@ -3,7 +3,7 @@ import * as D from '@/games/core/dmath';
 import { rng } from '@/games/core/rng';
 import { copy } from '@/games/core/state';
 import { MODE_IDS, type GameModeId, type VariantId } from '@/games/core/types';
-import { isLive, MODES } from '@/games/registry';
+import { isCrowd, isLive, MODES } from '@/games/registry';
 import { type Wire, wire } from './wire';
 
 const agree = async (mode: GameModeId, variant: VariantId, w: Wire) => {
@@ -50,6 +50,23 @@ describe('two phones', () => {
     expect(phones.map((p) => p.sim.look().scheme)).toEqual(['stick', 'hunt']);
     expect(isLive('chab-kon-khlaeng', 'classic')).toBe(true);
   });
+});
+const crowds = all.filter(([m, v]) => isCrowd(m, v));
+describe('a whole crowd', () => {
+  it.each(crowds)(
+    '%s %s ends the same on five phones',
+    async (m, v) => void (await agree(m, v, { delay: 0.06, jitter: 0.05, people: 5 })),
+    60000,
+  );
+  it.each(crowds)(
+    '%s %s goes on when one of four leaves',
+    async (m, v) => {
+      const r = await agree(m, v, { delay: 0.05, jitter: 0.04, people: 4, leaver: [1, 9], seed: 3 });
+      expect(r.phones).toHaveLength(3);
+      for (const p of r.phones) if (r.seconds > 12) expect(p.sim.isBot(1)).toBe(true);
+    },
+    60000,
+  );
 });
 describe('identical on every browser', () => {
   it('the maths is as good as the built-in one', () => {

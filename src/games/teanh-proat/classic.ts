@@ -35,7 +35,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
   private start = 0;
   /** how the other side feels on this pull */ private form = 0;
   private called = 0;
-  /** the second person's feet, when both pull at once */ private second: Hands = { next: 'left', used: -1 };
+  /** everybody's feet, when people pull at once */ private feet: Hands[] = [];
   private wins = [0, 0];
   private runs: number[] = [];
   private stats: PlayerStats[] = [];
@@ -52,6 +52,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     this.stats = this.cfg.players.map(() => ({ wins: 0, clean: 0, missed: 0, early: 0 }));
     this.wins = [0, 0];
     this.runs = [];
+    if (this.big) this.hud.teams = [0, 0];
     this.hud.rounds = this.local ? 2 : 3;
     this.hud.roundUnit = this.local ? 'hud.turn' : 'hud.pull';
     this.begin(0, 1);
@@ -81,14 +82,14 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     if (this.local) this.bot = rng(this.cfg.seed, 'pull');
     this.form = this.bot.range(-0.07, 0.07);
     this.used = -1;
-    this.second = { next: 'left', used: -1 };
+    this.feet = this.cfg.players.map(() => ({ next: 'left', used: -1 }));
     this.botBeat = this.selfBeat = 0;
     this.called = 0;
     this.holding = false;
     this.start = 0.5 + CLASSIC.calls * CLASSIC.callGap + 0.5 + this.bot() * 0.9;
     Object.assign(this.hud, { turn: player, round, scheme: 'tug', enabled: !this.isBot(player), time: null, meters: [] });
     this.talk('teanh.c.ask');
-    if (this.live) [0, 1].forEach((i) => this.seat(i, 'tug', 'teanh.c.ask'));
+    if (this.live) this.cfg.players.forEach((_, i) => this.seat(i, 'tug', 'teanh.c.ask'));
     this.emit('brace');
   }
   protected onReady(h: Handoff) {
@@ -112,18 +113,22 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
   /** Words for one person when both are playing, for everyone otherwise. */
   private talk(k: CopyKey | null, p?: number) {
     if (!this.live) this.say(k);
-    else for (const i of p === undefined ? [0, 1] : [p]) this.seats[i] = { ...this.seats[i], caption: k ? { k } : null };
+    else
+      for (const i of p === undefined ? this.cfg.players.map((_, n) => n) : [p])
+        this.seats[i] = { ...this.seats[i], caption: k ? { k } : null };
   }
   private pull(side: 'left' | 'right', ago: number, p: number) {
     const s = this.s,
-      two = this.live && p === 1,
-      next = two ? this.second.next : s.next,
-      used = two ? this.second.used : this.used,
+      own = this.live ? this.feet[p] : null,
+      // the picture has the first team on the left
+      side1 = this.live && this.sideOf(p) === 1,
+      next = own ? own.next : s.next,
+      used = own ? own.used : this.used,
       t = s.time - clamp(ago, 0, 0.12),
       n = Math.round(t * CLASSIC.beat),
       err = t - n / CLASSIC.beat,
       q = side !== next || n === used ? 0 : grade(err, 0.03 + (this.cfg.assist ? 0.045 : 0));
-    if (two) {
+    if (side1) {
       s.botPull = s.time;
       s.botQ = q;
     } else {
@@ -131,19 +136,24 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
       s.lastQ = q;
     }
     if (!q) {
-      this.stats[two ? 1 : s.player].missed++;
-      this.talk(side !== next ? 'teanh.alternate' : err < 0 ? 'teanh.early' : 'teanh.late', two ? 1 : s.player);
-      this.emit('slip', { p: two ? 1 : 0 });
+      const me = own ? p : s.player;
+      this.stats[me].missed++;
+      this.talk(side !== next ? 'teanh.alternate' : err < 0 ? 'teanh.early' : 'teanh.late', me);
+      this.emit('slip', { p: side1 ? 1 : 0, i: me });
       return;
     }
     const after = side === 'left' ? 'right' : 'left';
-    if (two) {
-      this.second = { next: after, used: n };
-      s.next2 = after;
-      s.vel -= R.pull * q * this.heave;
-      this.stats[1].clean++;
-      if (q === 1) this.talk('teanh.cue', 1);
-      this.emit('pull', { p: 1, v: q });
+    if (own) {
+      own.next = after;
+      own.used = n;
+      if (p === 0) s.next = after;
+      if (p === 1) s.next2 = after;
+      // a team pulls as hard as its people do on average, so five can meet four
+      s.vel += ((side1 ? -1 : 1) * R.pull * q * this.heave) / this.members(side1 ? 1 : 0).length;
+      s.clean++;
+      this.stats[p].clean++;
+      if (q === 1) this.talk('teanh.cue', p);
+      this.emit('pull', { p: side1 ? 1 : 0, v: q, i: p });
       return;
     }
     this.used = n;
@@ -205,6 +215,16 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
       s.next = s.next === 'left' ? 'right' : 'left';
       this.apply(R.assistQ);
     }
+    if (this.live && Math.floor(ph) > this.botBeat) {
+      // the computer pulls for whoever went away
+      this.botBeat = Math.floor(ph);
+      this.cfg.players.forEach((_, i) => {
+        if (!this.isBot(i) || this.bot() < k.miss) return;
+        const sd = this.sideOf(i),
+          q = clamp(k.q + this.bot.range(-0.2, 0.2), 0.15, 1);
+        s.vel += ((sd ? -1 : 1) * R.pull * q * this.heave) / this.members(sd).length;
+      });
+    }
     if (!this.live && Math.floor(ph) > this.botBeat) {
       this.botBeat = Math.floor(ph);
       const miss = this.bot() < k.miss,
@@ -230,7 +250,8 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     this.hud.enabled = false;
     this.say(null);
     if (this.live)
-      [won, !won].forEach((w, i) => {
+      this.cfg.players.forEach((_, i) => {
+        const w = (this.sideOf(i) === 0) === won;
         this.seat(i, 'none', null);
         this.tell(i, w ? 'teanh.c.won' : 'teanh.c.lost', w ? 'great' : 'bad');
       });
@@ -241,8 +262,11 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
     if (this.local) this.runs[s.player] = (won ? 1000 : -1000) + (won ? -s.time : s.time);
     if (won || !this.local) {
       this.wins[who]++;
-      if (this.stats[who]) this.stats[who].wins++;
-      this.award(`pull${this.hud.round}-${s.player}`, who, 1);
+      for (const m of this.big ? this.members(who) : [who]) {
+        if (this.stats[m]) this.stats[m].wins++;
+        this.award(`pull${this.hud.round}-${s.player}-${m}`, m, 1);
+      }
+      if (this.big) this.hud.teams = [this.wins[0], this.wins[1]];
     }
   }
   private next() {
@@ -261,6 +285,7 @@ export class TeanhClassicSim extends BaseSim<TeanhState> {
       unit: 'unit.points',
       record: [...sc],
       tip: 'teanh.tipRhythm',
+      side: this.big ? (this.wins[0] > this.wins[1] ? 0 : 1) : undefined,
       // sharing a device: the quicker win, or the longer stand, settles equal scores
       rank: (x, y) => sc[y] - sc[x] || (this.local ? this.runs[y] - this.runs[x] : 0),
     });

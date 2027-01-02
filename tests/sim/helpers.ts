@@ -1,7 +1,14 @@
 import type { Difficulty, GameEvent, GameModeId, MatchConfig, Player, Sim, VariantId } from '@/games/core/types';
-const AV = ['dara', 'sreypov', 'vannak', 'rith', 'bopha', 'sokha'] as const;
+const AV = ['dara', 'sreypov', 'vannak', 'rith', 'bopha', 'sokha', 'maly', 'chan', 'veha'] as const;
 export const players = (kinds: ('human' | 'bot')[]): Player[] =>
-  kinds.map((kind, i) => ({ id: `p${i}`, displayName: `P${i}`, avatar: AV[i], team: (i % 2) as 0 | 1, kind, ready: true }));
+  kinds.map((kind, i) => ({
+    id: `p${i}`,
+    displayName: `P${i}`,
+    avatar: AV[i % AV.length],
+    team: (i % 2) as 0 | 1,
+    kind,
+    ready: true,
+  }));
 export const cfg = (
   mode: GameModeId,
   kinds: ('human' | 'bot')[],

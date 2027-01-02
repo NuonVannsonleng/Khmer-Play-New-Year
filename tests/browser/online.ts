@@ -60,7 +60,9 @@ export async function begin(a: Page, others: Page[], mode: string, variant: stri
     await o.waitForSelector('[data-yes]', { timeout: 10000 });
     await o.click('[data-yes]');
   }
-  if (variant === 'challenges') await a.click('.net-card .btn-main:not([disabled])');
+  // somebody else in the room has not answered: do not wait for them
+  if (Number(await a.evaluate(`${K}.net.getState().room?.members.length ?? 0`)) > others.length + 1)
+    await a.click('.net-card [data-start]');
   for (const p of [a, ...others])
     await until(p, `${K}.store.getState().status !== 'idle' && ${K}.store.getState().screen === 'match'`);
 }

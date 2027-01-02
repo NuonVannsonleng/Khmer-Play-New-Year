@@ -2,19 +2,22 @@ import * as THREE from 'three';
 import { groundRing, seedGeometry } from '@/scene/props';
 import { Dots, type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, v3 } from '@/scene/view';
 import { RULES as R } from './rules';
+import type { BosClassicSim } from './classic';
+import { classicView } from './classic-scene';
 import type { BosSim, BosState } from './sim';
 
 /** Results are filmed toward the village, whoever wins. */
 const WIN_YAW = -0.25;
-export const createView: ViewFactory<BosSim> = async (ctx, sim) => {
+export const createView: ViewFactory<BosSim | BosClassicSim> = async (ctx, sim) =>
+  'ws' in sim ? classicView(ctx, sim) : arcadeView(ctx, sim);
+const arcadeView: ViewFactory<BosSim> = async (ctx, sim) => {
   const root = ctx.root,
     ids = castList(ctx.cfg, 4),
     [a0, a1, f0, f1] = await Promise.all(ids.map((id, i) => ctx.actor(id, i < 2)));
   const who = [a0, a1],
     all = [a0, a1, f0, f1];
   all.forEach((a) => root.add(a.group));
-  const classic = sim.classic,
-    X: readonly number[] = classic ? [0, 0] : R.laneX;
+  const X: readonly number[] = R.laneX;
   who.forEach((a, i) => a.teleport(X[i] + 0.12, R.throwZ, Math.PI).play('crouchAim', { fade: 0 }));
   f0.teleport(-3.5, -3.2, 0.9).play('idle', { fade: 0 });
   f1.teleport(3.5, -3.3, -0.9).play('idle', { fade: 0 });

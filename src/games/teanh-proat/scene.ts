@@ -3,7 +3,7 @@ import type { Actor } from '@/scene/actor';
 import { CLIPS } from '@/scene/clips';
 import { P, lerpPose } from '@/scene/pose';
 import { Rope, groundRing, redWeave } from '@/scene/props';
-import { type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, v3 } from '@/scene/view';
+import { type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, sides, v3 } from '@/scene/view';
 import type { TeanhClassicSim } from './classic';
 import { RULES as R } from './rules';
 import type { TeanhSim } from './sim';
@@ -25,20 +25,27 @@ interface Puller {
 }
 export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, sim) => {
   const root = ctx.root,
+    big = ctx.cfg.players.length > 2,
     p0 = ctx.cfg.players[0].avatar,
     p1 = ctx.cfg.players[1]?.avatar,
     ids = castList(ctx.cfg, 9),
     rest = ids.filter((i) => i !== p0 && i !== p1),
-    order = [p0, rest[0], rest[2], rest[4], p1 ?? rest[6], rest[1], rest[3], rest[5]],
-    acts = await Promise.all(order.map((id, i) => ctx.actor(id, i % 4 < 2)));
-  const caller = await ctx.actor(rest[6] ?? 'veha', false);
+    two = big ? sides(ctx.cfg, 4) : null,
+    // people on each side of the ribbon
+    N = two ? Math.max(two[0].length, two[1].length) : 4,
+    gapX = N > 5 ? 0.74 : 0.92,
+    LEN = Math.max(5, 1.4 + N * gapX + 0.4),
+    order = two ? [...two[0], ...two[1]] : [p0, rest[0], rest[2], rest[4], p1 ?? rest[6], rest[1], rest[3], rest[5]],
+    first = two ? two[0].length : 4,
+    acts = await Promise.all(order.map((id, i) => ctx.actor(id, N < 6 && (i < first ? i : i - first) < 2)));
+  const caller = await ctx.actor(big ? 'veha' : (rest[6] ?? 'veha'), false);
   acts.forEach((a) => root.add(a.group));
   root.add(caller.group);
   caller.teleport(0.1, -2.1, 0).play('clapLoop', { fade: 0 });
   const team: Puller[] = acts.map((a, k) => {
-    const side = (k < 4 ? -1 : 1) as 1 | -1,
-      i = k % 4,
-      base = side * (0.95 + i * 0.92);
+    const side = (k < first ? -1 : 1) as 1 | -1,
+      i = k < first ? k : k - first,
+      base = side * (0.95 + i * gapX);
     a.teleport(base, 0.12, side < 0 ? Math.PI / 2 : -Math.PI / 2).play('brace', { fade: 0 });
     return {
       a,
@@ -100,7 +107,7 @@ export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, s
     t = 0,
     fall = 0;
   const at = (x: number, out: THREE.Vector3) => {
-    const e = Math.abs(x + m) / 4.6;
+    const e = Math.abs(x + m) / (LEN - 0.4);
     out.set(
       x,
       (1 - fall * 0.97) * 0.9 +
@@ -111,13 +118,19 @@ export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, s
     );
     return out;
   };
+  const you = groundRing(0.34, 0.41, '#ffd24a', 0.95),
+    seat = ctx.cfg.players.map((p, i) => ctx.cfg.players.slice(0, i).filter((q) => q.team === p.team).length),
+    /** whoever stands for this person on the rope */
+    mine = (p: number) => team[(ctx.cfg.players[p].team ?? p) * first + seat[p]];
+  you.visible = false;
+  root.add(you);
   const tmp = v3(),
     look = v3(0, 1, 0);
   return {
     events(ev) {
       for (const e of ev) {
         if (e.type === 'pull') pw[e.p!] = Math.max(pw[e.p!], 0.55 + e.v! * 0.45);
-        else if (e.type === 'slip') team[(e.p ?? 0) * 4].slip = 1;
+        else if (e.type === 'slip') (big ? mine(e.i ?? 0) : team[(e.p ?? 0) * 4]).slip = 1;
         else if (e.type === 'surge' || e.type === 'botSurge') {
           const s = e.type === 'surge' ? -1 : 1;
           team
@@ -171,7 +184,7 @@ export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, s
       v += ((dt ? (m - pm) / dt : 0) - v) * damp(8, dt);
       pw = pw.map((x) => x * Math.exp(-5.5 * dt));
       ctx.world.wind.set(-v * 1.1 + 0.25, 0.15);
-      rope.set((u, o) => at((u * 2 - 1) * 5.0 - m, o));
+      rope.set((u, o) => at((u * 2 - 1) * LEN - m, o));
       at(-m, rib.position);
       tails.forEach((c, i) => {
         c.rotation.z = Math.max(-1, Math.min(1, v * 1.6)) + Math.sin(t * 5 + i) * 0.09;
@@ -232,6 +245,9 @@ export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, s
       });
       caller.lookAt = rib.position;
       caller.update(dt);
+      const me = ctx.cfg.online && !ctx.demo ? mine(sim.viewer) : null;
+      you.visible = !!me && big;
+      if (me) you.position.set(me.a.pos.x, 0.014, 0.12);
       const on = s.phase === 'pull';
       pulse.visible = goal.visible = on;
       if (on) {
@@ -243,6 +259,11 @@ export const createView: ViewFactory<TeanhSim | TeanhClassicSim> = async (ctx, s
       }
     },
     shot(portrait): Shot {
+      const wide = (0.95 + N * gapX) * 2;
+      if (N > 4)
+        return portrait
+          ? { at: v3(0, 0.6, 0), yaw: -1.05, pitch: 0.34, w: 3.6 + N * 0.3, h: 4.4, fov: 40 }
+          : { at: v3(0, 0.88, 0), yaw: 0.05, pitch: 0.16, w: wide + 0.8, h: 2.8, fov: 32 };
       return portrait
         ? { at: v3(0, 0.85, 0), yaw: -0.5, pitch: 0.3, w: 5.4, h: 3.2, fov: 38 }
         : { at: v3(0, 0.88, 0), yaw: 0.05, pitch: 0.14, w: 9.4, h: 2.6, fov: 32 };

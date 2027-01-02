@@ -81,3 +81,15 @@ Looked for a voice that could say our exact rules. Tested two open models with a
 | [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), best take of each rule | Apache-2.0   | 4%               |
 
 Models built on Meta's MMS were left out because their licences do not allow every use. The recogniser measures clarity only. It says nothing about warmth, accent or stress, so a Khmer speaker should still listen.
+
+## Third pass, for version 4, 2 January 2027
+
+The owner described three games from memory. These pages were read to compare.
+
+| Game         | Source                                                                                                                                      | What it adds                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Bos Angkunh  | [Visit Angkor](https://www.visit-angkor.org/?p=5128), [Traditional Sports and Games](https://www.traditionalsportsgames.org)                | Girls against boys, and the knee knock, called Chous        |
+| Leak Kanseng | [IntoCambodia](https://intocambodia.org/content/leak-kon-saeng-scarf-hidden-game), [Ling](https://ling-app.com/blog/khmer-childhood-games/) | The ring, the hidden scarf, the chase to the empty seat     |
+| Pongrat      | [IntoCambodia](https://intocambodia.org/content/pong-raot-koun-kromom-or-bride-kidnaping-game)                                              | Couples in a ring, running opposite ways, changing partners |
+
+Where they differ from the owner's account, the game follows the owner. [rules-audit.md](rules-audit.md) lists what is ours.

@@ -6,24 +6,28 @@ import { groundRing, redWeave } from '@/scene/props';
 import { castList, chalk, damp, type GameView, type Shot, v3, type ViewFactory } from '@/scene/view';
 import { LOUT, type LoutSim } from './classic';
 
-const LANE = (i: number) => [-0.62, 0.62, -1.86, 1.86][i],
-  START = 7.2;
+const START = 7.2;
 export const createView: ViewFactory<LoutSim> = async (ctx, sim) => {
   const root = ctx.root,
-    acts = await Promise.all(castList(ctx.cfg, 8).map((id, i) => ctx.actor(id, i < 2)));
+    N = sim.racers,
+    gap = N > 8 ? 0.95 : 1.24,
+    /** half the width of the track */ W = (N * gap) / 2,
+    // people next to each other first: 0 and 1 in the middle, the others outwards
+    LANE = (i: number) => ((i % 2 ? 1 : -1) * (0.5 + Math.floor(i / 2)) + (N % 2 ? 0.5 : 0)) * gap,
+    acts = await Promise.all(castList(ctx.cfg, N > 8 ? N : N + 4).map((id, i) => ctx.actor(id, i < 2 && N < 12)));
   acts.forEach((a) => root.add(a.group));
-  const run = acts.slice(0, LOUT.racers),
-    friends = acts.slice(LOUT.racers),
+  const run = acts.slice(0, N),
+    friends = acts.slice(N),
     end = START - LOUT.length,
     one = sack(),
     map = (one.material as THREE.MeshStandardMaterial).map!;
   bystanders(
     friends,
     [
-      [-3.5, 1.2],
-      [3.5, -0.8],
-      [-3.3, -4.2],
-      [3.4, -4.6],
+      [-W - 1, 1.2],
+      [W + 1, -0.8],
+      [-W - 0.8, -4.2],
+      [W + 0.9, -4.6],
     ],
     v3(0, 0.9, 0),
   );
@@ -34,18 +38,18 @@ export const createView: ViewFactory<LoutSim> = async (ctx, sim) => {
     return { s, reach: new Reach(a), lean: 0, z: START, land: 0, fall: 0 };
   });
   const lines = new THREE.Group();
-  for (let i = 0; i <= 4; i++) lines.add(chalk((i - 2) * 1.24, START + 0.4, (i - 2) * 1.24, end - 0.4, 0.035, '#f6ead8', 0.42));
-  lines.add(chalk(-2.5, START - 0.3, 2.5, START - 0.3, 0.07), chalk(-2.5, end, 2.5, end, 0.1, '#f6ead8', 0.95));
+  for (let i = 0; i <= N; i++) lines.add(chalk(i * gap - W, START + 0.4, i * gap - W, end - 0.4, 0.035, '#f6ead8', 0.42));
+  lines.add(chalk(-W, START - 0.3, W, START - 0.3, 0.07), chalk(-W, end, W, end, 0.1, '#f6ead8', 0.95));
   const flag = mesh(
-    new THREE.PlaneGeometry(4.9, 0.34),
+    new THREE.PlaneGeometry(W * 2 - 0.06, 0.34),
     new THREE.MeshStandardMaterial({ map: redWeave(), side: THREE.DoubleSide, roughness: 0.95 }),
     0,
     2.2,
     end - 0.1,
   );
   lines.add(
-    bamboo(v3(-2.6, 0, end - 0.1), v3(-2.6, 2.5, end - 0.1)),
-    bamboo(v3(2.6, 0, end - 0.1), v3(2.6, 2.5, end - 0.1)),
+    bamboo(v3(-W - 0.1, 0, end - 0.1), v3(-W - 0.1, 2.5, end - 0.1)),
+    bamboo(v3(W + 0.1, 0, end - 0.1), v3(W + 0.1, 2.5, end - 0.1)),
     flag,
   );
   root.add(lines);
@@ -170,7 +174,9 @@ export const createView: ViewFactory<LoutSim> = async (ctx, sim) => {
         z = run[i].pos.z;
       return portrait
         ? { at: v3(run[i].pos.x * 0.6, 0.85, z - 1.1), yaw: 0, pitch: 0.36, w: 3.3, h: 3.3, fov: 42, ease: 4 }
-        : { at: v3(0, 0.75, z - 1.2), yaw: 0, pitch: 0.34, w: 7, h: 3.7, fov: 40, ease: 4 };
+        : N > 6
+          ? { at: v3(run[i].pos.x * 0.7, 0.75, z - 1.4), yaw: 0, pitch: 0.36, w: 9.5, h: 4.2, fov: 40, ease: 4 }
+          : { at: v3(0, 0.75, z - 1.2), yaw: 0, pitch: 0.34, w: Math.max(7, W * 2 + 2), h: 3.7, fov: 40, ease: 4 };
     },
     dispose() {
       acts.forEach((a) => a.dispose());

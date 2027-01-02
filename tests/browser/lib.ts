@@ -1,9 +1,9 @@
 import { type Browser, type Page, chromium } from 'playwright-core';
 import { MODE_IDS } from '../../src/games/core/types';
-import { MODES } from '../../src/games/registry';
+import { lesson, MODES } from '../../src/games/registry';
 
 /** as if every tutorial had been heard, so tests begin in the game itself */
-export const TAUGHT = MODE_IDS.flatMap((m) => MODES[m].variants.map((v) => `${m}:${v}`));
+export const TAUGHT = MODE_IDS.flatMap((m) => MODES[m].variants.map((v) => lesson(m, v)));
 
 export const BASE = process.env.BASE ?? 'http://localhost:3210';
 export const launch = (): Promise<Browser> =>

@@ -667,6 +667,10 @@ class AudioEngine {
         case 'skip':
           this.skip(o(e));
           break;
+        case 'chous':
+          // two hard seeds meeting, over a soft knee
+          this.seed({ ...o(e, 0.9), rate: 0.82 });
+          break;
         case 'tip':
           this.seed({ ...o(e, 0.6), rate: 0.7 });
           break;
@@ -718,6 +722,11 @@ class AudioEngine {
         case 'win':
         case 'finish':
           this.claps(26, 1.1, { v: quiet });
+          break;
+        case 'beaten':
+          // a soft cloth on a back, and everybody laughs
+          this.cloth({ v: 0.9 * quiet });
+          this.thump({ v: 0.55 * quiet });
           break;
         case 'tagged':
         case 'tail':

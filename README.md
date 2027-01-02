@@ -42,25 +42,25 @@ Every game has its own place: the green, the pagoda, the school yard, the river 
 
 Escape pauses. Every control also has an on-screen button. **Classic** follows one documented way of playing and is the default. **Arcade** keeps version 1, with timers, meters and combos.
 
-| Game (Classic)             | Goal                                                      | Keyboard                                     |
-| -------------------------- | --------------------------------------------------------- | -------------------------------------------- |
-| Chol Chhoung ចោលឈូង         | Catch the high throw, then throw back and touch someone   | A/D move and aim, Space catch and throw      |
-| Bos Angkunh បោះអង្គញ់        | Side seeds first, the middle one last                     | A/D turn, hold and release Space             |
-| Teanh Proat ទាញព្រ័ត្រ        | Wait for the drum, then pull the ribbon over your line    | Alternate A and D on the beat                |
-| Leak Kanseng លាក់កន្សែង      | Hide the cloth and get home; sitting, notice it and chase | Shift tiptoe, Space drop or call, A/D to run |
-| Chab Kon Khlaeng ចាប់កូនខ្លែង | Guard the last chick, then catch the last chick           | WASD, Space block or dash                    |
-| Sdaech Chong ស្ដេចចង់        | Whisper who the other side will send                      | 1, 2, 3                                      |
-| Kouh Traloak គោះត្រឡោក      | Seven slow shell claps, or a race on corded shells        | Space, or alternate A and D                  |
-| Lort Antaek លោតអន្ទាក់       | Jump into the ring over low arms; then guard the ring     | A/D move, Space jump or raise arms           |
-| Kham Pekuok ខាំប៉ិគក់          | Bite the jicama on a string, no hands                     | Space when it swings to your mouth           |
-| Ram Kaoey រាំកៅអី            | Dance, then sit when the music stops                      | Space sit, A/D pace                          |
-| Boum Teuk បូមទឹកដាក់ដប        | Carry water in your mouth and fill the bottle             | Hold Space, then alternate A and D           |
-| Pongrat Kon Kramom         | Tap a couple, run round, swap partners                    | Space tap and swap, A/D run                  |
-| Lout Bav លោតបាវ            | Hop to the line in a sack without falling                 | Space hop, A/D balance                       |
-| Dandeum Sloek ដណ្ដើមស្លឹកឈើ   | Snatch the leaves when your number is called              | WASD, Space grab                             |
-| Veay Kaom វាយក្អម           | Blindfolded: follow the voices and break the pot          | WASD, Space hit                              |
+| Game (Classic)               | Goal                                                                           | Keyboard                                |
+| ---------------------------- | ------------------------------------------------------------------------------ | --------------------------------------- |
+| Chol Chhoung ចោលឈូង           | Catch the high throw, then throw back and touch someone                        | A/D move and aim, Space catch and throw |
+| Bos Angkunh បោះអង្គញ់          | Two rows of five: knock down the other team's, then count them on their knees  | A/D turn, hold and release Space        |
+| Teanh Proat ទាញព្រ័ត្រ          | Wait for the drum, then pull the ribbon over your line                         | Alternate A and D on the beat           |
+| Leak Kanseng លាក់កន្សែង        | Leave the scarf behind anybody; find it, chase and beat the walker to the seat | Space drop or look behind, A/D to run   |
+| Chab Kon Khlaeng ចាប់កូនខ្លែង   | Guard the last chick, then catch the last chick                                | WASD, Space block or dash               |
+| Sdaech Chong ស្ដេចចង់          | Whisper who the other side will send                                           | 1, 2, 3                                 |
+| Kouh Traloak គោះត្រឡោក        | Seven slow shell claps, or a race on corded shells                             | Space, or alternate A and D             |
+| Lort Antaek លោតអន្ទាក់         | Jump into the ring over low arms; then guard the ring                          | A/D move, Space jump or raise arms      |
+| Kham Pekuok ខាំប៉ិគក់            | Bite the jicama on a string, no hands                                          | Space when it swings to your mouth      |
+| Ram Kaoey រាំកៅអី              | Dance, then sit when the music stops                                           | Space sit, A/D pace                     |
+| Boum Teuk បូមទឹកដាក់ដប          | Carry water in your mouth and fill the bottle                                  | Hold Space, then alternate A and D      |
+| Pongrat Kon Kramom ពង្រត់កូនក្រមុំ | Cut between any couple, run round, swap partners                               | Space cut and swap, A/D run             |
+| Lout Bav លោតបាវ              | Hop to the line in a sack without falling                                      | Space hop, A/D balance                  |
+| Dandeum Sloek ដណ្ដើមស្លឹកឈើ     | Snatch the leaves when your number is called                                   | WASD, Space grab                        |
+| Veay Kaom វាយក្អម             | Blindfolded: follow the voices and break the pot                               | WASD, Space hit                         |
 
-Also inside: **King's Challenges** (Sdaech Chong; 2–6 people) and **Shell Claps to the beat** (Kouh Traloak).
+Also inside: **King's Challenges** (Sdaech Chong; 2–6 people on one device, up to 20 online) and **Shell Claps to the beat** (Kouh Traloak).
 
 ## What is in the repository
 
@@ -90,6 +90,7 @@ npm test
 npm run smoke                                   # needs the site running
 npx tsx tests/browser/play.ts solo              # plays every game; also: local
 npx tsx tests/browser/play.ts local sdaech-chong:challenges --party 6
+npx tsx tests/browser/crowd.ts 3 all            # three browsers in one room, every game
 npx tsx tests/browser/measure.ts                # payload and frame times
 npx tsx tools/thumbs.ts public/thumbs           # takes the game pictures again
 npx tsx tools/publish.ts                        # builds the web version and puts it online
@@ -101,7 +102,11 @@ Browser scripts use the Chrome already installed on the computer. Set `BASE` to 
 
 **One device.** "With a friend" passes one phone or computer between two people (up to six in King's Challenges).
 
-**Separate phones.** Press **Play online**, make a room, and send the link or the five-letter code. Up to six people walk around the same village. Whoever steps into a circle and presses **Play together** invites the others.
+**Separate phones.** Press **Play online**, make a room, and send the link or the five-letter code. Up to 20 people walk around the same village. Whoever steps into a circle and presses **Play together** invites everybody, and the match starts when all have answered or when they press **Start**.
+
+- **Everybody in one match:** Bos Angkunh, Teanh Proat, Leak Kanseng (Classic), Kham Pekuok, Ram Kaoey, Boum Teuk, Pongrat, Lout Bav, Dandeum Sloek and King's Challenges.
+- **Pairs at the same time, wins added up:** all the others and every Arcade version. With an odd number, one person plays a computer friend.
+- If somebody leaves a match of three or more, the computer takes their place.
 
 - The browsers connect directly to each other ([PeerJS](https://peerjs.com), WebRTC). The free PeerJS service only introduces them, and public STUN servers help them find a route. There is no game server and nothing is stored.
 - Because the connection is direct, devices in a room can learn each other's internet address, as in a call. Share room codes with people you know.

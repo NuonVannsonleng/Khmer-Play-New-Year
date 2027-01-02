@@ -20,10 +20,12 @@ interface Press {
   p: number;
   c: Cmd;
   /** order within one person's presses */ n: number;
+  /** not a press: this person went away */ gone?: boolean;
 }
 const KEEP = 4,
   /** presses in one message */ MOST = 200,
-  /** live: how far ahead of the other phone we dare to guess */ GUESS = 36,
+  /** live: how far ahead of the other phone we dare to guess, and with a crowd */ GUESS = 36,
+  CROWD = 66,
   CHECK = 120;
 
 export class NetLoop {
@@ -34,6 +36,7 @@ export class NetLoop {
   private presses: Press[] = [];
   /** turn-taking: each person's presses not yet given to the match */ private lines: Press[][];
   private sent = 0;
+  /** the step at which this phone took its turn */ private taken = -1;
   private mine: Press[] = [];
   private got: number[];
   private conf: number[];
@@ -44,9 +47,13 @@ export class NetLoop {
   private theirs = new Map<number, number>();
   private newMark: [number, number] | null = null;
   private since = 0;
+  /** a crowd never waits for one person's menu, once the match is under way */ private rolling = false;
   private now = 0;
   private queue: { due: number; cmd: Cmd }[] = [];
   /** one-way delay in seconds, measured by the connection */ delay = 0.05;
+  /** live: the earliest step that a late press has changed */ private back = Infinity;
+  /** who went away, and the step they got to */ private left = new Map<number, number>();
+  /** turn-taking: gone, but it has not been their turn yet */ private quit = new Set<number>();
   constructor(
     readonly sim: BaseSim<unknown>,
     readonly me: number,
@@ -63,18 +70,18 @@ export class NetLoop {
     return this.sim.live;
   }
   private get others() {
-    return this.people.filter((p) => p !== this.me);
+    return this.people.filter((p) => p !== this.me && !this.left.has(p));
   }
   private get sure() {
     return Math.min(...this.others.map((p) => this.conf[p]));
   }
   /** The result can no longer change. */
   get final() {
-    return this.sim.done && (!this.live || this.sure >= this.sim.tick);
+    return this.sim.done && (!this.live || (this.back >= this.sim.tick && this.sure >= this.sim.tick));
   }
   /** Who everyone is waiting for, if anyone. */
   get waiting(): number | null {
-    if (this.stalled < 0.6) return null;
+    if (this.stalled < 0.6 || !this.others.length) return null;
     return this.live ? this.others.reduce((a, b) => (this.conf[a] <= this.conf[b] ? a : b)) : this.sim.hud.turn;
   }
   get canAct() {
@@ -84,9 +91,14 @@ export class NetLoop {
   press(cmd: Cmd, since = 0) {
     if (this.sim.done || !this.canAct) return;
     if (this.sim.handoff) {
-      if (cmd.t === 'ready') this.log(cmd);
+      if (cmd.t === 'ready') {
+        this.log(cmd);
+        this.taken = this.sim.tick;
+      }
     } else if (cmd.t === 'down' || cmd.t === 'up' || cmd.t === 'drag')
       this.queue.push({ due: this.clock + this.acc + since, cmd });
+    // at least one step between taking the turn and giving it away: the others count on that
+    else if (this.taken === this.sim.tick) this.queue.push({ due: this.clock + this.acc, cmd });
     else this.log(cmd);
   }
   private log(cmd: Cmd) {
@@ -140,19 +152,37 @@ export class NetLoop {
   get said() {
     return this.sent;
   }
-  receive(p: number, k: Packet): GameEvent[] {
-    if (!this.others.includes(p) || k.n > this.got[p]) return [];
-    let from = Infinity;
+  /** Late presses only mark the step they belong to. The next frame corrects everything at once. */
+  receive(p: number, k: Packet) {
+    if (!this.others.includes(p) || k.n > this.got[p]) return;
     k.c.slice(this.got[p] - k.n).forEach(([t, c]) => {
       this.insert({ t, p, c, n: this.got[p]++ });
-      from = Math.min(from, t);
+      this.back = Math.min(this.back, t);
     });
     this.conf[p] = Math.max(this.conf[p], k.head);
     this.heardAt[p] = this.now;
     if (k.h) this.theirs.set(...k.h);
-    const out = this.live && from < this.sim.tick ? this.rewind(from) : [];
     this.compare();
-    return out;
+  }
+  /** Somebody went away. `k` is everything they ever said, so that every phone hands over at the same step. */
+  gone(p: number, k: Packet) {
+    if (!this.others.includes(p)) return;
+    if (k.n > this.got[p]) {
+      this.desync = true;
+      return;
+    }
+    this.receive(p, k);
+    this.left.set(p, k.head);
+    this.conf[p] = Infinity;
+    if (this.live) {
+      this.insert({ t: k.head, p, c: { t: 'ready' }, n: 1e9, gone: true });
+      this.back = Math.min(this.back, k.head);
+    } else this.quit.add(p);
+  }
+  private correct(): GameEvent[] {
+    const from = this.back;
+    this.back = Infinity;
+    return this.live && from < this.sim.tick ? this.rewind(from) : [];
   }
   private step(): GameEvent[] {
     const t = this.sim.tick;
@@ -162,7 +192,9 @@ export class NetLoop {
         // nothing before the last sure step can be asked for again
         while (this.saves.length > 2 && this.saves[1].t <= Math.min(this.sure, t - CHECK)) this.saves.shift();
       }
-      for (const x of this.at(t)) this.sim.input(x.p, x.c);
+      for (const x of this.at(t))
+        if (x.gone) this.sim.leave(x.p);
+        else this.sim.input(x.p, x.c);
     }
     return this.sim.fixedStep();
   }
@@ -177,7 +209,13 @@ export class NetLoop {
   private give(t: number) {
     for (let guard = 0; guard < 500; guard++) {
       const h = this.sim.handoff,
-        line = this.lines[h ? h.to : this.sim.hud.turn];
+        who = h ? h.to : this.sim.hud.turn,
+        line = this.lines[who];
+      if (this.quit.has(who) && t >= this.left.get(who)! && !(line.length && line[0].t <= t)) {
+        this.quit.delete(who);
+        this.sim.leave(who);
+        continue;
+      }
       if (!line?.length || line[0].t > t) return;
       const x = line.shift()!;
       // a finger lifted just after the turn had passed on
@@ -247,20 +285,20 @@ export class NetLoop {
       return 1 - Math.max(-0.12, Math.min(0.12, a * 0.02));
     }
     const who = this.sim.hud.turn;
-    if (who === this.me || !this.people.includes(who)) return 1;
+    if (who === this.me || !this.others.includes(who)) return 1;
     const spare = this.conf[who] - this.sim.tick;
     return spare > 90 ? 6 : 1 + Math.max(-0.35, Math.min(0.5, (spare - 7) * 0.04));
   }
   private may() {
     const t = this.sim.tick;
     if (this.sim.done) return false;
-    if (this.live) return t - this.sure < GUESS;
+    if (this.live) return t - this.sure < (this.people.length > 4 ? CROWD : GUESS);
     if (this.sim.handoff) return false;
     return this.conf[this.sim.hud.turn] > t;
   }
   /** Presses that happened before the end of the coming step now belong to it. */
   private hear(latency: number) {
-    if (!this.queue.length) return;
+    if (!this.queue.length || (!this.live && this.taken === this.sim.tick)) return;
     const end = this.clock + STEP,
       due = this.queue.filter((q) => q.due <= end);
     this.queue = this.queue.filter((q) => q.due > end);
@@ -270,8 +308,8 @@ export class NetLoop {
   }
   /** Run what this frame owes. `active` is false while this phone is paused or counting down. */
   frame(dt: number, active: boolean, o: { speed?: number; latency?: number; onTick?: () => void } = {}): GameEvent[] {
-    const out: GameEvent[] = [];
     this.now += dt;
+    const out = this.correct();
     if (this.sim.handoff) {
       this.give(this.sim.tick);
       if (this.sim.handoff) {
@@ -280,8 +318,9 @@ export class NetLoop {
         return out;
       }
     }
+    if (active) this.rolling = this.people.length > 2;
     // turn-taking: a paused watcher keeps following, so nobody has to wait for them
-    if (!active && (this.live || this.sim.hud.turn === this.me)) {
+    if (!active && !this.rolling && (this.live || this.sim.hud.turn === this.me)) {
       this.acc = 0;
       return out;
     }

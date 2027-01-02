@@ -1,6 +1,34 @@
 # Test report and known issues
 
-2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; version 3.1 has not been tried on either yet.
+2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; versions 3.1 and 4 have not been tried on either yet, as far as we know.
+
+## Results, version 4
+
+| Check                                        | Result                                                                        |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| Typecheck, lint, production build            | Pass                                                                          |
+| Rule tests (`npm test`)                      | 333 of 333, with up to 20 pretend phones in one match                         |
+| Interface checks (`npm run smoke`)           | 354 of 354, after correcting one check that counted too early                 |
+| Online, three separate browsers in one room  | All 26 games and versions finished, everybody in a match agrees on the result |
+| A friend leaves in the middle                | The computer takes the place and the others finish                            |
+| Dropped connection, reload, closing the room | Pass                                                                          |
+| Alone and shared, real key presses           | All 26 finished, both ways                                                    |
+
+**Speed with a full room.** At 1920×1080 on the built-in Intel graphics, five games took 12.3 to 13.3 ms a frame with 2 people and 11.9 to 13.5 ms with 20. Sixty frames a second needs 16.7 ms or less.
+
+**The rule voice.** The nine new lines were misheard by 0 to 2% of letters, except the last Bos Angkunh line (11%).
+
+**Found and fixed in version 4**
+
+- Two friends with the same name could not be told apart. The second is now called "Dara 2".
+- Passing a turn on in the same moment it was taken could freeze an online match.
+- King's Challenges waited for ever when somebody left.
+
+**New known issues**
+
+1. Twenty people were only tried as pretend phones inside one program, and three as separate browsers on one computer. Nobody has tried a big room on real phones and real networks.
+2. The room lives on the phone of whoever made it. It closes when that page closes, and that phone sends to everybody, so the best connection should be the host.
+3. Everybody in a room needs the same version. Reload the page after an update.
 
 ## Results, version 3.1
 

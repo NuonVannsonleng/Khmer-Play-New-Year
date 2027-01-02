@@ -46,6 +46,7 @@ export interface Wire {
   seed?: number;
   fps?: [number, number];
   people?: number;
+  /** this phone goes away after so many seconds */ leaver?: [number, number];
 }
 /** Phones on a pretend network. Messages arrive late, unevenly, but in order, like the real channel. */
 export async function wire(mode: GameModeId, variant: VariantId, w: Wire) {
@@ -70,11 +71,14 @@ export async function wire(mode: GameModeId, variant: VariantId, w: Wire) {
       };
     }),
   );
-  const mail: { at: number; from: number; to: number; k: Packet }[] = [],
+  /** what the room has written down of whoever leaves */
+  const diary: Packet = { n: 0, head: 0, c: [] };
+  let away = -1;
+  const mail: { at: number; from: number; to: number; k: Packet; gone?: boolean }[] = [],
     last = new Map<string, number>();
   let t = 0,
     out = false;
-  for (; t < 900 && !phones.every((p) => p.net.final); t += 1 / 480) {
+  for (; t < 900 && !phones.every((p) => p.net.me === away || p.net.final); t += 1 / 480) {
     const dead = !!w.outage && t > w.outage[0] && t < w.outage[1];
     if (out && !dead)
       for (const a of phones) a.net.resend(Math.min(...phones.filter((b) => b !== a).map((b) => b.net.has(a.net.me))));
@@ -83,10 +87,24 @@ export async function wire(mode: GameModeId, variant: VariantId, w: Wire) {
     while (mail.length && mail[0].at <= t) {
       const m = mail.shift()!,
         p = phones[m.to];
-      p.ev.push(...p.net.receive(m.from, JSON.parse(JSON.stringify(m.k)) as Packet));
+      const k = JSON.parse(JSON.stringify(m.k)) as Packet;
+      if (m.gone) p.net.gone(m.from, k);
+      else if (m.from === w.leaver?.[0] && away < 0) {
+        const fresh = k.c.slice(diary.c.length - k.n);
+        diary.c.push(...fresh);
+        diary.head = Math.max(diary.head, k.head);
+        p.net.receive(m.from, k);
+      } else p.net.receive(m.from, k);
+    }
+    if (w.leaver && away < 0 && t > w.leaver[1]) {
+      away = w.leaver[0];
+      for (let i = mail.length - 1; i >= 0; i--) if (mail[i].from === away) mail.splice(i, 1);
+      for (const o of phones)
+        if (o.net.me !== away) mail.push({ at: t + w.delay, from: away, to: o.net.me, k: diary, gone: true });
+      mail.sort((a, b) => a.at - b.at);
     }
     for (const p of phones) {
-      if (t < p.next) continue;
+      if (t < p.next || p.net.me === away) continue;
       const fps = w.fps?.[p.net.me] ?? 60,
         dt = (1 / fps) * (0.8 + rnd() * 0.4);
       p.next = t + dt;
@@ -113,5 +131,5 @@ export async function wire(mode: GameModeId, variant: VariantId, w: Wire) {
       }
     }
   }
-  return { phones, seconds: t };
+  return { phones: phones.filter((p) => p.net.me !== away), seconds: t };
 }

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { audio } from '@/audio/engine';
-import { MODES } from '@/games/registry';
+import { MODES, lesson } from '@/games/registry';
 import {
   AVATARS,
   type AvatarId,
@@ -39,6 +39,7 @@ export interface Seat {
   loaded(): void;
   again(): void;
   leave(): void;
+  /** tell the room which team won, -1 for a draw */ over(team: number): void;
   frame(): void;
 }
 export interface SetupChoice {
@@ -156,6 +157,7 @@ function settle(s: Sim) {
   if (c.players.filter((x) => x.kind === 'human').length > 1) more.push('goodHost');
   if (done.length === MODE_IDS.length) more.push('allEight');
   earn(more);
+  if (director?.match?.net) seat?.over(o.tie ? -1 : c.players[o.winners[0]].team);
   set({ status: 'result', outcome: o, newBest, hud: { ...s.look() }, waiting: null, overlay: null, handoff: null });
   if (p.sound) audio.chime(o.winners.some((i) => human(s, i)));
 }
@@ -190,8 +192,14 @@ export const directorHooks = {
       }
     set({ hud: { ...s.look() } });
     if (s.handoff && get().status === 'active' && (!s.cfg.online || s.handoff.to === s.viewer)) {
-      director?.release();
-      set({ status: 'handoff', handoff: s.handoff });
+      // with many friends waiting, a turn simply begins
+      if (s.cfg.online && s.cfg.players.length > 2 && !s.handoff.secret) {
+        director?.command({ t: 'ready' });
+        audio.chime(true);
+      } else {
+        director?.release();
+        set({ status: 'handoff', handoff: s.handoff });
+      }
     }
     if (s.done) settle(s);
   },
@@ -286,7 +294,7 @@ export const session = {
   /** The first time, someone explains the game before it begins. `again`: it was asked for, so explain it anyway. */
   teach(mode: GameModeId, variant: VariantId, then: () => void, again = false) {
     audio.unlock();
-    const key = `${mode}:${variant}`;
+    const key = lesson(mode, variant);
     if (!again && usePrefs.getState().taught.includes(key)) return then();
     session.overlay({
       kind: 'teach',

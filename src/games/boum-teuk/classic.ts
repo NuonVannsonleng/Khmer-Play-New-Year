@@ -14,7 +14,7 @@ export const BOUM = {
   /** two steps closer together than this shake the water */ rush: 0.15,
 } as const;
 export interface Carrier {
-  st: 'sip' | 'go' | 'pour' | 'back';
+  st: 'sip' | 'go' | 'pour' | 'back' | 'full';
   x: number;
   mouth: number;
   bottle: number;
@@ -30,6 +30,7 @@ export interface BoumState {
   pt: number;
   time: number;
   c: Carrier[];
+  /** the side with the fuller bottles, -1 when level */ won: number;
 }
 export class BoumSim extends FestSim<BoumState> {
   constructor(c: MatchConfig) {
@@ -44,7 +45,8 @@ export class BoumSim extends FestSim<BoumState> {
       phase: 'ready',
       pt: 0,
       time: BOUM.time,
-      c: [0, 1].map(() => ({
+      won: -1,
+      c: Array.from({ length: Math.max(2, this.cfg.players.length) }, () => ({
         st: 'sip',
         x: BOUM.from,
         mouth: 0,
@@ -57,6 +59,7 @@ export class BoumSim extends FestSim<BoumState> {
         form: this.bot.range(0.66, 0.98),
       })),
     };
+    if (this.big) this.hud.teams = [0, 0];
     this.hud.rounds = this.local ? 2 : 1;
     this.hud.round = this.hud.turn + 1;
     this.hud.roundUnit = 'hud.turn';
@@ -79,7 +82,8 @@ export class BoumSim extends FestSim<BoumState> {
   private show(i: number) {
     const c = this.s.c[i],
       m = { meters: this.meters(i) };
-    if (c.cough > 0) this.ctl(i, 'sip', 'boum.cough', m);
+    if (c.st === 'full') this.ctl(i, 'none', 'boum.done', m);
+    else if (c.cough > 0) this.ctl(i, 'sip', 'boum.cough', m);
     else if (c.st === 'sip') this.ctl(i, 'sip', c.mouth > 0.86 ? 'boum.letgo' : 'boum.sip', m);
     else if (c.st === 'pour') this.ctl(i, 'pour', 'boum.pour', m);
     else this.ctl(i, 'sprint', c.st === 'go' ? 'boum.go' : 'boum.back', m);
@@ -89,10 +93,10 @@ export class BoumSim extends FestSim<BoumState> {
     this.foot(i, k);
   }
   protected lift(i: number, k: Btn) {
-    if (k === 'act' && this.s.phase === 'run') this.leave(i);
+    if (k === 'act' && this.s.phase === 'run') this.depart(i);
   }
   /** Mouth shut: off you go. */
-  private leave(i: number) {
+  private depart(i: number) {
     const c = this.s.c[i];
     if (c.st !== 'sip' || c.cough > 0 || c.mouth < 0.15) return;
     c.st = 'go';
@@ -142,7 +146,9 @@ export class BoumSim extends FestSim<BoumState> {
     }
     s.time = Math.max(0, s.time - STEP);
     this.hud.time = s.time;
+    if (this.big) this.hud.teams = this.sides();
     for (const [i, c] of s.c.entries()) {
+      if (c.st === 'full') continue;
       const me = this.hand(i),
         hold = me ? this.keys[i].act : false;
       c.cough = Math.max(0, c.cough - STEP);
@@ -158,7 +164,7 @@ export class BoumSim extends FestSim<BoumState> {
             this.note(i, 'boum.coughed', 'bad');
             this.emit('cough', { p: i });
           } else if (!me && c.mouth >= c.want) {
-            this.leave(i);
+            this.depart(i);
             c.plan = 0.25;
           }
         }
@@ -186,8 +192,14 @@ export class BoumSim extends FestSim<BoumState> {
         c.bottle += k;
         if (c.bottle >= BOUM.bottle) {
           c.bottle = BOUM.bottle;
-          this.over();
-          return;
+          // in teams, every bottle on one side has to be full
+          if (!this.big || this.members(this.sideOf(i)).every((m) => s.c[m].bottle >= BOUM.bottle)) {
+            this.over();
+            return;
+          }
+          c.st = 'full';
+          c.mouth = 0;
+          this.emit('poured', { p: i });
         }
         if (c.mouth <= 1e-6) {
           c.mouth = 0;
@@ -202,12 +214,21 @@ export class BoumSim extends FestSim<BoumState> {
     }
     if (s.time <= 0) this.over();
   }
+  /** How full a team's bottles are on average, so that five can meet four. */
+  private sides(): [number, number] {
+    const f = (k: number) => {
+      const m = this.members(k);
+      return Math.round(m.reduce((a, i) => a + this.pct(i), 0) / Math.max(1, m.length));
+    };
+    return [f(0), f(1)];
+  }
   private pct(i: number) {
     return Math.round((this.s.c[i].bottle / BOUM.bottle) * 100);
   }
   private over() {
     const s = this.s,
-      p = [this.pct(0), this.pct(1)];
+      p = s.c.map((_, i) => this.pct(i)),
+      two = this.big ? this.sides() : p;
     s.phase = 'over';
     s.pt = 0;
     this.all('none', null, { meters: [] });
@@ -216,10 +237,14 @@ export class BoumSim extends FestSim<BoumState> {
         this.award(`bottle-${i}`, i, p[i]);
         this.stats[i].full = p[i];
       }
-      const o = p[1 - i];
-      this.note(i, p[i] > o ? 'boum.won' : p[i] < o ? 'boum.lost' : 'boum.even', p[i] >= o ? 'great' : 'info', { n: p[i] });
+      const k = this.sideOf(i),
+        me = two[k],
+        o = two[1 - k];
+      this.note(i, me > o ? 'boum.won' : me < o ? 'boum.lost' : 'boum.even', me >= o ? 'great' : 'info', { n: p[i] });
     });
-    this.emit('win', { p: p[0] === p[1] ? -1 : p[0] > p[1] ? 0 : 1 });
+    if (this.big) this.hud.teams = [two[0], two[1]];
+    s.won = two[0] === two[1] ? -1 : two[0] > two[1] ? 0 : 1;
+    this.emit('win', { p: s.won });
     this.emit('roundEnd');
   }
   private close() {
@@ -231,6 +256,7 @@ export class BoumSim extends FestSim<BoumState> {
       unit: 'unit.full',
       record: [...this.hud.scores],
       tip: 'boum.tip',
+      side: this.big ? this.s.won : undefined,
       rank: (a, b) => this.hud.scores[b] - this.hud.scores[a] || this.stats[a].spilled - this.stats[b].spilled,
     });
   }

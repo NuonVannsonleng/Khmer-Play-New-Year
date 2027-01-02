@@ -35,6 +35,7 @@ export abstract class BaseSim<S> implements Sim<S> {
   protected result: Outcome | null = null;
   viewer = 0;
   /** live matches: what each person sees instead of the shared interface */ protected seats: Partial<Hud>[] = [];
+  /** people who went away: the computer plays for them */ private away: number[] = [];
   constructor(readonly cfg: MatchConfig) {
     this.hud = freshHud(cfg.players.length);
   }
@@ -42,7 +43,7 @@ export abstract class BaseSim<S> implements Sim<S> {
     return this.tick / 60;
   }
   isBot(i: number) {
-    return this.cfg.players[i]?.kind === 'bot';
+    return this.cfg.players[i]?.kind === 'bot' || this.away.includes(i);
   }
   /** True for a shared-device match, where control passes between people. */
   get local() {
@@ -51,6 +52,17 @@ export abstract class BaseSim<S> implements Sim<S> {
   /** Two people on two phones, both acting at once. */
   get live() {
     return !!this.cfg.live;
+  }
+  /** From this step on the computer plays for this person. */
+  leave(i: number) {
+    if (this.done || this.isBot(i)) return;
+    this.away.push(i);
+    this.onLeave(i);
+    const h = this.handoff;
+    if (h?.to === i) {
+      this.handoff = null;
+      this.onReady(h);
+    }
   }
   look(): Hud {
     const h = this.hud,
@@ -62,6 +74,17 @@ export abstract class BaseSim<S> implements Sim<S> {
     return { ...h, watching: h.turn, enabled: false, scheme: 'none', caption: null, choices: null, meters: [], time: null };
   }
   /** One person's controls and instruction in a live match. */
+  /** More than two people on two sides. */
+  get big() {
+    return this.cfg.players.length > 2;
+  }
+  /** Which side somebody is on. */
+  sideOf(i: number): 0 | 1 {
+    return (this.big ? (this.cfg.players[i]?.team ?? i % 2) : i) as 0 | 1;
+  }
+  protected members(side: number) {
+    return this.cfg.players.map((_, i) => i).filter((i) => this.sideOf(i) === side);
+  }
   protected seat(i: number, scheme: Scheme, caption: CopyKey | null, more: Partial<Hud> = {}, p?: Params) {
     const on = scheme !== 'none';
     this.seats[i] = { ...this.seats[i], scheme, enabled: on, caption: caption ? { k: caption, p } : null, ...more };
@@ -132,11 +155,15 @@ export abstract class BaseSim<S> implements Sim<S> {
   outcome() {
     return this.result;
   }
-  protected finish(o: Omit<Outcome, 'winners' | 'tie'> & { rank?: (a: number, b: number) => number }) {
+  /** `side`: the team that won, or -1 when the teams are level. */
+  protected finish(o: Omit<Outcome, 'winners' | 'tie'> & { rank?: (a: number, b: number) => number; side?: number }) {
     const idx = o.scores.map((_, i) => i),
       cmp = o.rank ?? ((a: number, b: number) => o.scores[b] - o.scores[a]);
     const best = [...idx].sort(cmp)[0],
-      winners = idx.filter((i) => cmp(best, i) === 0);
+      winners =
+        o.side === undefined
+          ? idx.filter((i) => cmp(best, i) === 0)
+          : idx.filter((i) => o.side! < 0 || this.cfg.players[i].team === o.side);
     this.result = {
       scores: o.scores,
       stats: o.stats,
@@ -145,7 +172,8 @@ export abstract class BaseSim<S> implements Sim<S> {
       unit: o.unit,
       record: o.record,
       winners,
-      tie: winners.length > 1,
+      tie: o.side === undefined ? winners.length > 1 : o.side < 0,
+      side: o.side,
     };
     this.done = true;
     this.hud.scheme = 'none';
@@ -162,6 +190,7 @@ export abstract class BaseSim<S> implements Sim<S> {
     this.scored.clear();
     this.result = null;
     this.seats = [];
+    this.away = [];
     this.init();
   }
   dispose() {
@@ -173,5 +202,8 @@ export abstract class BaseSim<S> implements Sim<S> {
   protected abstract onInput(player: number, cmd: Cmd): void;
   protected onReady(h: Handoff) {
     void h;
+  }
+  protected onLeave(i: number) {
+    void i;
   }
 }

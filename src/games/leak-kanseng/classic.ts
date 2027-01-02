@@ -1,233 +1,395 @@
-import { exp } from '../core/dmath';
-import { TAU, clamp, rng, type Rng } from '../core/rng';
-import { type Cmd, type Difficulty, STEP } from '../core/types';
-import { RULES as R, nearest } from './rules';
-import { LeakSim, type LeakState } from './sim';
+import type { CopyKey } from '@/i18n/en';
+import { counts, FestSim, type Legs, legs, legStep, stride } from '../core/fest';
+import { clamp, TAU, wrapAngle } from '../core/rng';
+import { type Btn, type Difficulty, type MatchConfig, type Meter, type Scheme, STEP } from '../core/types';
 
 /**
- * The hider's chase, both ways round. First you walk with the cloth; then you sit, and it may be left behind you.
- * Ours: three turns in each place, and the two running buttons.
+ * Everybody sits in a ring, and one person walks round the outside with a twisted scarf. They leave it behind
+ * anybody, anywhere. Whoever finds it behind them jumps up, chases the walker round the ring and beats them with
+ * it, in fun, until the walker is sitting in the empty seat. The one who had to get up walks next.
  */
-export const CLASSIC = {
-  turns: 6,
-  /** nobody may look behind them: this much of the path is out of sight */ blind: 0.62,
-  walk: 0.86,
-  getUp: 0.3,
-  calm: 2.2,
+export const LEAK = {
+  /** people in the game when few play */ bodies: 10,
+  /** metres of ring for each seat */ room: 1.3,
+  outside: 0.82,
+  walk: 1.95,
+  near: 0.75,
+  start: 1.2,
+  /** the empty hand shows once the walker is this many metres past */ blind: 1.9,
+  /** reach of the scarf, and seconds between two blows */ reach: 1.15,
+  beat: 0.55,
+  getUp: 0.42,
+  /** looking behind you for nothing */ lock: 2.2,
+  /** everyone keeps running at least this fast */ jog: 1.7,
+  clean: 3,
+  most: 3,
+  time: [110, 65, 130],
 } as const;
-const RUN: Record<Difficulty, number> = { easy: 2.5, normal: 3.12, hard: 3.34 };
-const FINDER: Record<Difficulty, number> = { easy: 5.6, normal: 7.1, hard: 7.6 };
-export class LeakClassicSim extends LeakSim {
-  declare private turn: number;
-  declare private w: Rng;
-  declare private dropAt: number;
-  declare private fakes: number[];
-  declare private cool: number;
-  private get sitting() {
-    return this.s.seated !== undefined;
+/** how soon a computer friend feels it, and how often they never do */
+const FEEL: Record<Difficulty, { t: [number, number]; asleep: number }> = {
+  easy: { t: [2.6, 6], asleep: 0.3 },
+  normal: { t: [1.3, 4.6], asleep: 0.14 },
+  hard: { t: [0.9, 3.2], asleep: 0.05 },
+};
+export interface LeakRing {
+  phase: 'walk' | 'chase' | 'rest' | 'end';
+  pt: number;
+  /** who sits in each seat, -1 when it is empty */ seat: number[];
+  walker: number;
+  /** the walker's angle, which keeps growing */ a: number;
+  walked: number;
+  /** seat beside the walker, or -1 */ beside: number;
+  /** the scarf on the ground: behind which seat, where, for how long */
+  cloth: { seat: number; a: number; t: number } | null;
+  chaser: number;
+  /** the chaser's angle */ c: number;
+  v: number;
+  u: number;
+  legs: Legs[];
+  plan: number[];
+  hits: number;
+  /** seconds since the last blow */ since: number;
+  /** nobody can look behind them all the time */ lock: number[];
+  result: '' | 'clean' | 'beaten' | 'asleep';
+  /** computer walker: which seat, after how many metres */ want: number;
+  after: number;
+  /** computer sitter: when they feel it */ feel: number;
+}
+export class LeakRingSim extends FestSim<LeakRing> {
+  readonly bodies: number;
+  readonly places: number;
+  readonly ring: number;
+  private role: string[] = [];
+  /** when each person last walked or chased */ private seen: number[] = [];
+  constructor(c: MatchConfig) {
+    super(c);
+    this.bodies = Math.max(LEAK.bodies, c.players.length);
+    this.places = this.bodies - 1;
+    this.ring = Math.max(1.95, (this.places * LEAK.room) / TAU);
+    this.init();
   }
-  protected override init() {
-    this.bot = rng(this.cfg.seed, 'bot');
-    this.w = rng(this.cfg.seed, 'walker');
-    this.stats = this.cfg.players.map(() => ({ seats: 0, reclaims: 0, tags: 0, lead: 0, early: 0, hid: 0, caught: 0 }));
-    this.botTotals = [];
-    this.turn = 0;
-    this.open();
-    this.hud.rounds = this.local ? 8 : CLASSIC.turns;
-    this.hud.roundUnit = 'hud.turn';
+  get lane() {
+    return this.ring + LEAK.outside;
   }
-  /** Alone: walk, sit, walk, sit. Sharing: each person does both before handing over. */
-  private plan2(): { player: number; sit: boolean } {
-    return this.local ? { player: (this.turn >> 1) % 2, sit: this.turn % 2 === 1 } : { player: 0, sit: this.turn % 2 === 1 };
+  get lap() {
+    return TAU * this.lane;
   }
-  private open() {
-    const { player, sit } = this.plan2();
-    this.begin(player, this.turn);
-    this.hud.round = this.turn + 1;
-    this.hud.meters = [];
-    if (!sit) {
-      this.say('leak.c.hide');
-      return;
-    }
+  angle(seat: number) {
+    return (seat / this.places) * TAU;
+  }
+  /** This person could see that the walker's hand is empty. */
+  get empty() {
+    const c = this.s.cloth;
+    return !!c && (this.s.a - c.a) * this.lane > LEAK.blind;
+  }
+  protected blank() {
+    return { clean: 0, hits: 0, asleep: 0, early: 0 };
+  }
+  protected begin(player: number) {
+    const n = this.cfg.players.length;
+    this.hud.roundUnit = 'match.time';
+    this.hud.rounds = 1;
+    // friends who play are spread round the ring; whoever begins walks
+    const order = Array.from({ length: this.bodies }, (_, i) => i).filter((i) => i !== player),
+      step = [5, 4, 3, 2].find((k) => this.places % k && (k !== 4 || this.places % 2))!,
+      seat = Array<number>(this.places).fill(-1);
+    order.forEach((who, i) => (seat[(i * step + 2) % this.places] = who));
+    this.role = [];
+    this.seen = Array<number>(n).fill(0);
+    this.s = {
+      phase: 'walk',
+      pt: 0,
+      seat,
+      walker: player,
+      a: 0,
+      walked: 0,
+      beside: -1,
+      cloth: null,
+      chaser: -1,
+      c: 0,
+      v: 0,
+      u: 0,
+      legs: Array.from({ length: this.bodies }, legs),
+      plan: Array<number>(this.bodies).fill(0),
+      hits: 0,
+      since: 9,
+      lock: Array<number>(this.bodies).fill(0),
+      result: '',
+      want: -1,
+      after: 0,
+      feel: -1,
+    };
+    this.walk(player, 0);
+  }
+  private walk(who: number, a: number) {
     const s = this.s;
-    s.seated = 0;
-    s.walker = this.local ? 1 - player : 1;
-    s.inHand = true;
-    s.angle = 0.9 + this.w() * 1.2;
-    this.cool = this.run = 0;
-    // it is left behind you on the first, second or third time past; other seats may see a feint
-    const pass = 1 + this.w.int(3);
-    this.dropAt = TAU * pass + this.w.range(-0.1, 0.16);
-    this.fakes = [];
-    if (this.cfg.difficulty !== 'easy')
-      for (let k = 1; k < pass * 8; k++)
-        if (this.w() < (this.cfg.difficulty === 'hard' ? 0.26 : 0.14) && k % 8) this.fakes.push((k / 8) * TAU);
-    this.hud.scheme = 'sit';
-    this.say('leak.c.sit');
+    Object.assign(s, {
+      phase: 'walk',
+      pt: 0,
+      walker: who,
+      a,
+      walked: 0,
+      beside: -1,
+      cloth: null,
+      chaser: -1,
+      hits: 0,
+      since: 9,
+      result: '',
+      want: -1,
+      feel: -1,
+      v: 0,
+      u: 0,
+      after: this.bot.range(2, this.lap * 0.55),
+    });
+    if (who < this.seen.length) this.seen[who] = this.t;
+    this.emit('music', { flag: true });
+    this.cues();
   }
-  protected override onInput(p: number, c: Cmd) {
-    if (!this.sitting) return super.onInput(p, c);
-    const s = this.s;
-    if (p !== s.player || this.isBot(p) || c.t !== 'down') return;
-    if (c.k === 'act' && (s.phase === 'walk' || s.phase === 'away')) this.call();
-    else if ((c.k === 'left' || c.k === 'right') && s.phase === 'chase') this.foot(c.k);
+  private time() {
+    return LEAK.time[this.live ? 2 : this.local ? 1 : 0];
   }
-  /** "It is behind me!" Calling too early costs a moment, and nothing else. */
-  private call() {
+  protected press(i: number, k: Btn) {
     const s = this.s;
-    if (this.cool > 0) return;
     if (s.phase === 'walk') {
-      this.cool = CLASSIC.calm;
-      this.stats[s.player].early++;
-      this.toast('leak.c.early', 'info');
-      this.emit('warn', { i: 0 });
+      if (k !== 'act') return;
+      if (i !== s.walker) this.check(i);
+      else if (s.cloth) return;
+      else if (s.beside >= 0) this.drop(s.beside);
+      else this.note(i, 'leak.closer', 'info');
+    } else if (s.phase === 'chase' && (i === s.walker || i === s.chaser) && (k === 'left' || k === 'right'))
+      this.emit(stride(s.legs[i], k) ? 'step' : 'stumble', { p: i });
+  }
+  private drop(seat: number) {
+    const s = this.s,
+      who = s.seat[seat],
+      f = FEEL[this.cfg.difficulty];
+    // the scarf lies exactly behind them, a whole number of rounds from where they sit
+    s.cloth = { seat, a: s.a + wrapAngle(this.angle(seat) - s.a), t: 0 };
+    s.beside = -1;
+    s.feel = this.bot() < f.asleep ? 99 : this.bot.range(...f.t);
+    if (who < this.seen.length) this.seen[who] = this.t;
+    this.note(s.walker, 'leak.dropped', 'good');
+    this.emit('hiddenDrop', { p: s.walker, i: seat });
+    this.cues();
+  }
+  /** A hand feels the ground behind: is it there? */
+  private check(i: number) {
+    const s = this.s,
+      seat = s.seat.indexOf(i);
+    if (seat < 0 || s.lock[i] > 0) return;
+    if (s.cloth?.seat !== seat) {
+      s.lock[i] = LEAK.lock;
+      if (this.stats[i]) this.stats[i].early++;
+      this.note(i, 'leak.r.nothing', 'info');
+      this.emit('warn', { i: seat, p: i });
+      this.cues();
       return;
     }
-    s.noticedAt = s.sinceDrop;
     s.phase = 'chase';
     s.pt = 0;
-    s.inHand = false;
-    this.footT = -1;
-    const walker = s.angle;
-    s.chaser = { angle: s.scarf!.angle, gap: 0 };
-    // from here the player's feet drive the chaser
-    this.run = 0;
-    s.angle = walker;
-    this.hud.scheme = 'sprint';
-    this.say('leak.c.chase');
-    this.emit('notice', { i: s.target });
-  }
-  declare private run: number;
-  protected override chaseSpeed() {
-    return FINDER[this.cfg.difficulty];
-  }
-  protected override foot(k: 'left' | 'right') {
-    if (!this.sitting) return super.foot(k);
-    const s = this.s;
-    if (k !== s.nextFoot) {
-      this.run = Math.max(1.6, this.run - 0.5);
-      this.emit('stumble', { p: s.player });
-      return;
+    s.seat[seat] = -1;
+    s.chaser = i;
+    s.c = s.cloth.a;
+    s.hits = 0;
+    s.since = 0;
+    s.v = LEAK.walk;
+    s.u = 0;
+    for (const p of [s.walker, i]) {
+      s.legs[p] = legs();
+      s.plan[p] = this.bot.range(...this.skill.react) * 0.7;
     }
-    const gap = this.footT < 0 ? 0.25 : s.pt - this.footT;
-    this.footT = s.pt;
-    s.nextFoot = k === 'left' ? 'right' : 'left';
-    this.run = Math.min(R.runMax, Math.max(this.run, 2.4) + (gap < 0.09 ? 0.05 : 0.36));
-    this.emit('step', { p: s.player, v: 1 });
+    s.legs[s.walker].v = LEAK.walk;
+    this.emit('notice', { p: i, i: seat });
+    this.emit('drum', { v: 1 });
+    this.emit('music', { flag: false });
+    this.cues();
   }
-  protected override step() {
-    if (!this.sitting) return super.step();
+  /** Computer walkers like people best, above all those who have sat longest. */
+  private choose() {
+    const s = this.s,
+      n = this.cfg.players.length,
+      all = s.seat.map((p) => (p < n ? 1.6 + (this.hand(p) ? 0.5 : 0.25) * Math.min(18, this.t - this.seen[p]) : 1.6));
+    let x = this.bot() * all.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < all.length; k++) if ((x -= all[k]) <= 0) return k;
+    return 0;
+  }
+  protected step() {
     const s = this.s;
     s.pt += STEP;
-    this.cool = Math.max(0, this.cool - STEP);
-    if (s.phase === 'ready') {
-      if (s.pt > 1.2) {
-        s.phase = 'walk';
-        s.pt = 0;
-      }
-      return;
+    s.since += STEP;
+    this.played += STEP;
+    s.legs.forEach(legStep);
+    s.lock.forEach((v, i) => {
+      if (v <= 0) return;
+      s.lock[i] = v - STEP;
+      if (s.lock[i] <= 0) this.cues();
+    });
+    const left = this.time() - this.played;
+    this.hud.time = Math.max(0, left);
+    if (s.phase === 'walk') {
+      if (this.tick % 30 === 0) this.emit('beat', { i: Math.floor(this.tick / 30) });
+      if (left <= 0 && !s.cloth) return this.close();
+      this.walking();
+    } else if (s.phase === 'chase') this.chasing();
+    else if (s.phase === 'rest' && s.pt > 2.2) {
+      if (left <= 0) return this.close();
+      const next = s.chaser;
+      this.walk(next, s.a);
     }
-    if (s.phase === 'end') {
-      if (s.pt > 2.3) this.next();
-      return;
-    }
-    const d = this.cfg.difficulty;
-    if (s.phase !== 'chase') {
-      const was = s.angle;
-      s.speed += (R.jog * CLASSIC.walk - s.speed) * (1 - exp(-9 * STEP));
-      s.angle += (s.speed * STEP) / R.path;
-      if (s.phase === 'walk') {
-        for (const f of this.fakes) if (was < f && s.angle >= f) this.emit('fake', { i: nearest(f).i });
-        if (s.angle >= this.dropAt) {
-          s.phase = 'away';
-          s.pt = s.sinceDrop = 0;
-          s.target = 0;
-          s.scarf = { on: 0, angle: Math.round(this.dropAt / TAU) * TAU };
-          this.emit('hiddenDrop');
-        }
-      } else {
-        s.sinceDrop += STEP;
-        const gone = s.angle - s.scarf!.angle;
-        // the empty hand comes into view only once the walker has passed out of the blind arc
-        if (gone > CLASSIC.blind) s.inHand = false;
-        if (this.isBot(s.player) && s.sinceDrop > 1.5) this.call();
-        if (gone >= TAU - 0.12) return this.end('reclaim');
-      }
-      this.hud.meters = [];
-      return;
-    }
-    const c = s.chaser!;
-    if (this.isBot(s.player) && (this.footT < 0 || s.pt - this.footT > 0.2)) this.foot(s.nextFoot);
-    const flee = RUN[d] * (this.cfg.assist ? 0.88 : 1);
-    s.speed += (flee - s.speed) * (1 - exp(-4 * STEP));
-    s.angle += (s.speed * STEP) / R.path;
-    this.run = Math.max(1.6, this.run - 0.95 * STEP);
-    if (s.pt > CLASSIC.getUp) c.angle += (this.run * STEP) / R.path;
-    c.gap = (s.angle - c.angle) * R.path;
-    s.seatLeft = TAU - (s.angle - s.scarf!.angle);
-    this.hud.meters = [
-      { k: 'leak.lead', v: clamp(c.gap / 7, 0, 1), tone: c.gap < 1.6 ? 'great' : 'info' },
-      { k: 'leak.home', v: clamp(1 - s.seatLeft / TAU, 0, 1), tone: 'bad' },
-    ];
-    if (c.gap < R.tagGap) return this.end('tagged');
-    if (s.seatLeft <= 0.03) this.end('seat');
   }
-  protected override end(r: NonNullable<LeakState['result']>) {
+  private played = 0;
+  private walking() {
     const s = this.s,
-      S = this.stats[s.player],
-      sit = this.sitting,
-      mine = sit ? r === 'tagged' : r === 'seat' || r === 'reclaim';
-    s.result = r;
-    s.phase = 'end';
-    s.pt = 0;
-    this.hud.enabled = false;
-    this.hud.meters = [];
-    if (mine) S[sit ? 'caught' : 'hid']++;
-    const to = mine ? s.player : this.local ? -1 : 1;
-    if (to >= 0) this.award(`turn${this.turn}`, to, 1);
-    this.toast(
-      sit
-        ? r === 'tagged'
-          ? 'leak.c.caught'
-          : r === 'seat'
-            ? 'leak.c.away'
-            : 'leak.c.missed'
-        : r === 'reclaim'
-          ? 'leak.c.reclaim'
-          : r === 'seat'
-            ? 'leak.c.seat'
-            : r === 'tagged'
-              ? 'leak.c.tagged'
-              : 'leak.lapsOut',
-      mine ? 'great' : 'bad',
-      { s: (s.noticedAt ?? 0).toFixed(1), pts: 1 },
-    );
-    if (!sit && r === 'tagged' && this.stats[1] && !this.local) this.stats[1].caught++;
-    if (sit && r !== 'tagged' && this.stats[1] && !this.local) this.stats[1].hid++;
-    this.say(null);
-    this.emit(r, { p: s.player, i: s.target });
-    this.emit('roundEnd', { i: this.turn });
-  }
-  protected override next() {
-    const was = this.plan2().player;
-    this.turn++;
-    if (this.turn >= this.hud.rounds) {
-      const a = this.stats[0];
-      this.finish({
-        scores: this.hud.scores,
-        stats: this.stats,
-        statKey: 'leak.c.stat',
-        unit: 'unit.points',
-        record: [...this.hud.scores],
-        tip: a.caught < 2 ? 'leak.c.tipSit' : a.hid < 2 ? 'leak.tipCalm' : 'leak.tipGood',
-      });
+      d = LEAK.walk * STEP;
+    s.a += d / this.lane;
+    s.walked += d;
+    if (s.cloth) {
+      s.cloth.t += STEP;
+      const who = s.seat[s.cloth.seat];
+      if (!this.hand(who) && s.cloth.t > s.feel) return this.check(who);
+      // all the way round, and they still sleep
+      if (s.a >= s.cloth.a + TAU - 0.3 / this.lane) this.asleep();
       return;
     }
-    const to = this.plan2().player;
-    if (to !== was && this.pass(to, 'handoff.same', false)) return;
-    this.open();
+    let best = -1,
+      near: number = LEAK.near;
+    for (let k = 0; k < this.places; k++) {
+      const x = Math.abs(wrapAngle(this.angle(k) - s.a)) * this.lane;
+      if (x < near) {
+        near = x;
+        best = k;
+      }
+    }
+    const now = s.walked > LEAK.start ? best : -1;
+    if (now !== s.beside) {
+      s.beside = now;
+      this.cues();
+    }
+    if (now < 0) return;
+    if (this.hand(s.walker)) {
+      if (s.walked > this.lap * 1.3) this.drop(now);
+      return;
+    }
+    if (s.want < 0 && s.walked > s.after) s.want = this.choose();
+    if ((now === s.want && near < 0.15) || s.walked > this.lap * 1.8) this.drop(now);
   }
-  protected override onReady() {
-    this.open();
+  /** Nobody felt it: the walker picks the scarf up again and wakes them with it. */
+  private asleep() {
+    const s = this.s,
+      c = s.cloth!;
+    s.chaser = s.seat[c.seat];
+    s.seat[c.seat] = -1;
+    s.c = c.a;
+    if (s.walker < this.cfg.players.length) this.stats[s.walker].asleep++;
+    this.emit('reclaim', { p: s.walker, i: c.seat });
+    this.settle('asleep');
+  }
+  private chasing() {
+    const s = this.s,
+      end = s.cloth!.a + TAU,
+      r = this.lane;
+    for (const p of [s.walker, s.chaser]) {
+      if (this.hand(p)) continue;
+      s.plan[p] -= STEP;
+      if (s.plan[p] >= 0) continue;
+      const f = s.legs[p].foot,
+        ok = stride(s.legs[p], this.bot() < this.skill.slip ? (f === 'left' ? 'right' : 'left') : f);
+      this.emit(ok ? 'step' : 'stumble', { p });
+      s.plan[p] = this.bot.range(0.82, 1.2) / this.skill.pace;
+    }
+    s.v = Math.max(LEAK.jog, s.legs[s.walker].v);
+    s.a = Math.min(end, s.a + (s.v * STEP) / r);
+    if (s.pt > LEAK.getUp) {
+      // with the scarf in the hand there is always a little more wind in the legs
+      s.u = Math.max(LEAK.jog, s.legs[s.chaser].v * 1.12);
+      s.c = Math.min(s.a - 0.55 / r, s.c + (s.u * STEP) / r);
+    }
+    const gap = (s.a - s.c) * r;
+    if (gap < LEAK.reach && s.pt > LEAK.getUp && s.since > LEAK.beat) {
+      s.since = 0;
+      s.hits++;
+      this.emit('beaten', { p: s.chaser, i: s.hits, v: 0.8 });
+      if (s.hits <= LEAK.most && s.chaser < this.cfg.players.length) {
+        this.stats[s.chaser].hits++;
+        if (counts(this, s.chaser)) this.award(`b${this.hud.turn}-${this.tick}`, s.chaser, 1);
+      }
+      this.note(s.chaser, 'leak.r.hit', 'great', { n: s.hits });
+      this.note(s.walker, 'leak.r.ouch', 'bad', { n: s.hits });
+    }
+    for (const p of [s.walker, s.chaser])
+      this.meter(p, [{ k: 'leak.home', v: clamp((s.a - s.cloth!.a) / TAU, 0, 1), tone: p === s.walker ? 'good' : 'bad' }]);
+    if (s.a >= end - 0.06 / r) this.settle(s.hits ? 'beaten' : 'clean');
+  }
+  private meter(i: number, meters: Meter[]) {
+    if (!this.live) {
+      if (i === this.hud.turn) this.hud.meters = meters;
+    } else if (this.seats[i]) this.seats[i].meters = meters;
+  }
+  /** The walker sits down in the empty place. Whoever stands walks next. */
+  private settle(r: 'clean' | 'beaten' | 'asleep') {
+    const s = this.s,
+      w = s.walker;
+    s.phase = 'rest';
+    s.pt = 0;
+    s.result = r;
+    s.seat[s.cloth!.seat] = w;
+    const pts = r === 'beaten' ? (s.hits < LEAK.most ? 1 : 0) : LEAK.clean;
+    if (w < this.cfg.players.length) {
+      if (r === 'clean') this.stats[w].clean++;
+      if (pts && counts(this, w)) this.award(`w${this.hud.turn}-${this.tick}`, w, pts);
+    }
+    this.note(
+      w,
+      r === 'asleep' ? 'leak.r.asleep' : r === 'clean' ? 'leak.r.clean' : 'leak.r.beaten',
+      pts > 1 ? 'great' : 'info',
+      {
+        n: s.hits,
+      },
+    );
+    this.note(s.chaser, r === 'asleep' ? 'leak.r.slept' : 'leak.r.next', r === 'asleep' ? 'bad' : 'info');
+    if (r !== 'asleep') this.emit('seat', { p: w, i: s.cloth!.seat });
+    for (const p of [w, s.chaser]) this.meter(p, []);
+    this.cues();
+  }
+  private cues() {
+    const s = this.s;
+    this.cfg.players.forEach((_, i) => {
+      let sc: Scheme = 'none',
+        k: CopyKey = 'leak.r.cheer';
+      if (s.phase === 'walk') {
+        if (i === s.walker) {
+          sc = s.cloth ? 'none' : 'drop';
+          k = s.cloth ? 'leak.r.on' : s.beside >= 0 ? 'leak.r.now' : 'leak.c.hide';
+        } else {
+          sc = s.lock[i] > 0 ? 'none' : 'check';
+          k = 'leak.c.sit';
+        }
+      } else if (s.phase === 'chase') {
+        if (i === s.walker || i === s.chaser) sc = 'sprint';
+        if (sc !== 'none') k = i === s.walker ? 'leak.run' : 'leak.c.chase';
+      } else if (i === s.chaser) k = 'leak.r.next';
+      if (this.role[i] === sc + k) return;
+      this.role[i] = sc + k;
+      this.ctl(i, sc, k);
+    });
+  }
+  protected override open(player: number) {
+    this.played = 0;
+    super.open(player);
+  }
+  private close() {
+    this.emit('roundEnd', { i: this.hud.turn });
+    if (this.another()) return;
+    this.s.phase = 'end';
+    this.hud.time = null;
+    this.finish({
+      scores: this.hud.scores,
+      stats: this.stats,
+      statKey: 'leak.c.stat',
+      unit: 'unit.points',
+      record: [...this.hud.scores],
+      tip: this.stats[0].hits < 2 ? 'leak.c.tipSit' : this.stats[0].clean ? 'leak.tipGood' : 'leak.r.tipRun',
+      rank: (x, y) => this.hud.scores[y] - this.hud.scores[x] || this.stats[y].hits - this.stats[x].hits,
+    });
   }
 }

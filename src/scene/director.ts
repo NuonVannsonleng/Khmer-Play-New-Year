@@ -43,7 +43,6 @@ interface Layer {
   doneFor: number;
   cfg: MatchConfig;
   /** set when people play from separate phones */ net?: NetLoop;
-  /** things that came to light when a friend's press arrived */ late: GameEvent[];
 }
 export interface Insets {
   l: number;
@@ -236,7 +235,7 @@ export class Director {
         sim.dispose();
         return null;
       }
-      return { sim, view, root, crowd: crowd.filter(Boolean), acc: 0, clock: 0, queue: [], doneFor: 0, cfg, late: [] };
+      return { sim, view, root, crowd: crowd.filter(Boolean), acc: 0, clock: 0, queue: [], doneFor: 0, cfg };
     } catch (e) {
       made.forEach((a) => a.dispose());
       sim.dispose();
@@ -261,7 +260,7 @@ export class Director {
       l.net = new NetLoop(
         l.sim as BaseSim<unknown>,
         me,
-        cfg.players.map((_, i) => i),
+        cfg.players.flatMap((p, i) => (p.kind === 'human' ? [i] : [])),
       );
     this.drop(this.match);
     this.match = l;
@@ -272,7 +271,11 @@ export class Director {
   }
   receive(from: number, k: Packet) {
     const m = this.match;
-    if (m?.net) m.late.push(...m.net.receive(from, k));
+    m?.net?.receive(from, k);
+  }
+  /** A friend went away in the middle: the computer plays on for them. */
+  gone(who: number, k: Packet) {
+    this.match?.net?.gone(who, k);
   }
   closeMatch() {
     this.token.match++;
@@ -353,11 +356,9 @@ export class Director {
   private advance(l: Layer, dt: number, live: boolean, run: boolean) {
     const n = l.net;
     if (n) {
-      const late = l.late;
-      l.late = [];
       const ev = n.frame(dt, run, { speed: this.speed, latency: this.hooks.latency(), onTick: () => l.view.tick?.() });
       l.acc = n.acc;
-      return [...late, ...ev];
+      return ev;
     }
     if (!run || l.sim.done) return [];
     return advance(l, dt, { speed: this.speed, latency: live ? this.hooks.latency() : 0, onTick: () => l.view.tick?.() });

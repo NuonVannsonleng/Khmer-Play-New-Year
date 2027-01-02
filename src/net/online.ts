@@ -4,18 +4,19 @@ import { translate } from '@/i18n';
 import type { Difficulty, GameModeId, Params, VariantId } from '@/games/core/types';
 import { usePrefs } from '@/store/prefs';
 import { getDirector, session, useSession } from '@/store/session';
+import type { Packet } from './loop';
 import { guestLine, hostLine, type Line, type Trouble } from './line';
 import {
   cleanCode,
   cleanName,
   type Game,
-  type GamePacket,
   hello,
   Host,
   LIMITS,
   makeCode,
   type News,
   okNews,
+  type Passed,
   type Pipe,
   type Place,
   type RoomState,
@@ -55,7 +56,13 @@ let line: Line | null = null,
   lastPlace = '',
   dressed: unknown = null;
 /** the online match on this phone */
-let game: { id: number; seat: number; seats: number[]; begun: boolean } | null = null,
+let game: {
+    id: number;
+    seat: number;
+    seats: number[];
+    begun: boolean;
+    /** who left a big match before it was ready here */ gone: [number, Packet][];
+  } | null = null,
   acks: number[] = [],
   ackAt = 0,
   sentAt = 0,
@@ -125,8 +132,13 @@ function news(n: News) {
     case 'ats':
       getDirector()?.village.move(n.a.filter(([id]) => id !== get().me));
       break;
-    case 'g':
-      take(n.m);
+    case 'gs':
+      if (game?.id === n.g) n.l.forEach(take);
+      break;
+    case 'gone':
+      if (game?.id !== n.g) break;
+      game.gone.push([n.p, n.k]);
+      say('net.stand', { name: nameOf(n.by) });
       break;
     case 'out':
       if (game?.id === n.g) {
@@ -164,15 +176,16 @@ function update(s: RoomState) {
     return;
   }
   if (game?.id !== g.id) play(g);
-  if (game && !game.begun && g.seats.every((x) => g.loaded.includes(x))) {
+  if (game && !game.begun && g.seats.every((x) => x < 0 || g.loaded.includes(x))) {
     game.begun = true;
     session.beginOnline();
   }
+  if (game) game.seats = g.seats;
   useSession.setState({ again: g.again.map((x) => g.seats.indexOf(x)) });
 }
 function play(g: Game) {
   const seat = g.seats.indexOf(get().me);
-  game = { id: g.id, seat, seats: g.seats, begun: false };
+  game = { id: g.id, seat, seats: g.seats, begun: false, gone: [] };
   acks = g.seats.map(() => 0);
   clocks = g.seats.map(() => null);
   ackAt = sec();
@@ -185,6 +198,7 @@ function play(g: Game) {
       game = null;
       wish({ t: 'out', g: g.id });
     },
+    over: (w) => wish({ t: 'won', g: g.id, w }),
     frame,
   });
 }
@@ -192,12 +206,18 @@ function play(g: Game) {
 function frame() {
   const net = getDirector()?.match?.net,
     now = sec();
-  if (!game?.begun || !net || now - sentAt < 0.045) return;
+  if (!game || !net) return;
+  for (const [p, k] of game.gone.splice(0)) getDirector()?.gone(p, k);
+  if (net.desync) return apart();
+  const many = game.seats.length > 4,
+    // in a crowd, those who only watch have little to say
+    wait = !many ? 0.045 : net.sim.live ? 0.08 : net.canAct ? 0.06 : 0.35;
+  if (!game.begun || now - sentAt < wait) return;
   sentAt = now;
   const me = game.seat,
-    low = Math.min(...acks.filter((_, i) => i !== me));
+    low = Math.min(...acks.filter((_, i) => i !== me && game!.seats[i] >= 0));
   // something got lost on the way: begin again from what they have
-  if (low < net.said && now - ackAt > Math.max(0.5, net.delay * 5)) {
+  if (low < net.said && now - ackAt > Math.max(many ? 1.5 : 0.5, net.delay * 5)) {
     net.resend(low);
     ackAt = now;
   } else if (low >= net.said) ackAt = now;
@@ -214,13 +234,22 @@ function frame() {
     },
   });
 }
-function take(m: GamePacket) {
+/** The phones no longer agree about the match. */
+function apart() {
+  if (!game) return;
+  const g = game;
+  game = null;
+  wish({ t: 'out', g: g.id });
+  session.exit();
+  say('net.desync');
+}
+function take(m: Passed) {
   const d = getDirector(),
     net = d?.match?.net;
-  if (!game || game.id !== m.g || !net || m.p === game.seat || m.p >= game.seats.length) return;
+  if (!game || !net || m.p === game.seat || m.p >= game.seats.length) return;
   const ms = sec() * 1000,
-    back = m.e[game.seat],
-    got = m.a[game.seat] ?? 0;
+    back = m.e,
+    got = m.a;
   clocks[m.p] = [m.s, Math.round(ms)];
   if (back) {
     const trip = ms - back[0] - back[1];
@@ -231,13 +260,7 @@ function take(m: GamePacket) {
     ackAt = sec();
   }
   d.receive(m.p, m.k);
-  if (net.desync) {
-    const g = game;
-    game = null;
-    wish({ t: 'out', g: g.id });
-    session.exit();
-    say('net.desync');
-  }
+  if (net.desync) apart();
 }
 /** Put the others in the village, again whenever the 3D scene was rebuilt. */
 function dress() {
@@ -327,7 +350,7 @@ export const online = {
       open(p) {
         pipe = p;
         heard = spoke = sec();
-        p.send(hello(key(), myName(), usePrefs.getState().seats[0].avatar));
+        p.send(hello(key(), myName(), usePrefs.getState().seats[0].avatar, game?.id));
         remember(code, false);
       },
       receive: (m) => {

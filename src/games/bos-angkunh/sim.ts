@@ -6,15 +6,6 @@ import { type Cmd, type Difficulty, type Handoff, type PlayerStats, STEP } from 
 import { RULES as R, layout, pointsFor } from './rules';
 import { SeedWorld, type SeedState } from './physics';
 
-/** One shared V. Side seeds first, the centre last. A miss hands the throw over. */
-export const CLASSIC = {
-  rows: 3,
-  need: 2,
-  spacing: 0.4,
-  tries: 6,
-  /** shared rows are set again, up to this many in all */ most: 4,
-} as const;
-const SHARED = -2;
 type Phase = 'survey' | 'aim' | 'flick' | 'roll' | 'judge';
 export interface BosState {
   phase: Phase;
@@ -31,7 +22,6 @@ export interface BosState {
   deflect: { x: number; z: number } | null;
   downNow: number;
   /** the quick look from above */ look: boolean;
-  /** classic only: which row, and who starts it */ row: number;
 }
 const ERR: Record<Difficulty, [number, number]> = { easy: [0.05, 0.2], normal: [0.026, 0.12], hard: [0.012, 0.06] };
 const zero = (): SeedState => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
@@ -48,9 +38,6 @@ export class BosSim extends BaseSim<BosState> {
   private quietFor = 0;
   private plan = { yaw: 0, power: 0.6 };
   private practiceShots = 0;
-  private rows = [0, 0];
-  private rowSeeds = [0, 0];
-  private foul = false;
   private search: Generator<void, { yaw: number; power: number }> | null = null;
   constructor(
     c: ConstructorParameters<typeof BaseSim>[0],
@@ -62,21 +49,12 @@ export class BosSim extends BaseSim<BosState> {
   snapshot() {
     return this.s;
   }
-  get classic() {
-    return this.cfg.variant === 'classic';
-  }
   /** centre line of the seeds a player throws at */
   laneX(player: number) {
-    return this.classic ? 0 : R.laneX[player];
+    return R.laneX[player];
   }
   private laneOf(player: number) {
-    return this.classic || this.s.practice ? 0 : player;
-  }
-  private get count() {
-    return this.classic && this.cfg.difficulty === 'easy' ? 3 : R.seeds;
-  }
-  private isCentre(t: { index: number }) {
-    return t.index === (this.count - 1) / 2;
+    return this.s.practice ? 0 : player;
   }
   protected init() {
     this.search?.return(this.plan);
@@ -84,14 +62,11 @@ export class BosSim extends BaseSim<BosState> {
     this.w?.dispose();
     this.w = new SeedWorld(this.lib);
     this.bot = rng(this.cfg.seed, 'bot');
-    this.stats = [0, 1].map(() => ({ seeds: 0, chain: 0, shots: 0, clear: 0, left: 0, right: 0, weak: 0, foul: 0, rows: 0 }));
+    this.stats = [0, 1].map(() => ({ seeds: 0, chain: 0, shots: 0, clear: 0, left: 0, right: 0, weak: 0 }));
     this.used = [0, 0];
     this.practiceShots = 0;
-    this.rows = [0, 0];
-    this.rowSeeds = [0, 0];
-    this.foul = false;
-    this.hud.rounds = this.classic ? CLASSIC.rows : R.attempts;
-    this.hud.roundUnit = this.classic ? 'hud.set' : 'hud.attempt';
+    this.hud.rounds = R.attempts;
+    this.hud.roundUnit = 'hud.attempt';
     this.s = {
       phase: 'survey',
       pt: 0,
@@ -107,16 +82,14 @@ export class BosSim extends BaseSim<BosState> {
       deflect: null,
       downNow: 0,
       look: false,
-      row: 0,
     };
-    this.setup(this.cfg.practice && !this.classic);
+    this.setup(this.cfg.practice);
     this.go('survey', 0);
   }
   private setup(practice: boolean) {
     this.w.clear();
     this.s.practice = practice;
-    if (this.classic) this.w.plant(0, layout(this.count, 0, CLASSIC.spacing));
-    else if (practice) this.w.plant(0, layout(R.practiceSeeds, R.laneX[0]));
+    if (practice) this.w.plant(0, layout(R.practiceSeeds, R.laneX[0]));
     else for (const l of [0, 1]) this.w.plant(l, layout(R.seeds, R.laneX[l]));
     this.sync();
   }
@@ -139,7 +112,7 @@ export class BosSim extends BaseSim<BosState> {
     s.player = player;
     this.hud.turn = player;
     this.hud.practice = s.practice;
-    this.hud.round = this.classic ? s.row + 1 : Math.min(R.attempts, this.used[player] + 1);
+    this.hud.round = Math.min(R.attempts, this.used[player] + 1);
     const bot = this.isBot(player);
     this.hud.scheme = 'flick';
     this.hud.enabled = p === 'aim' && !bot;
@@ -153,17 +126,7 @@ export class BosSim extends BaseSim<BosState> {
       s.power = 0;
       s.charging = false;
       this.held = { l: false, r: false, act: false };
-      this.say(
-        s.practice
-          ? 'bos.practice'
-          : bot
-            ? 'bos.botAims'
-            : this.classic
-              ? s.standing[0] > 1
-                ? 'bos.c.side'
-                : 'bos.c.centre'
-              : 'bos.aim',
-      );
+      this.say(s.practice ? 'bos.practice' : bot ? 'bos.botAims' : 'bos.aim');
     }
     if (p === 'survey' && bot) {
       this.search?.return(this.plan);
@@ -178,8 +141,7 @@ export class BosSim extends BaseSim<BosState> {
     if (!tries) return base;
     const lane = this.laneOf(this.s.player),
       left = this.w.targets.filter((t) => t.lane === lane && !t.down),
-      spots = left.map((t) => t.home),
-      mid = this.classic && left.length > 1 ? left.findIndex((t) => this.isCentre(t)) : -1;
+      spots = left.map((t) => t.home);
     let best = base,
       bn = -99;
     for (let i = 0; i < tries; i++) {
@@ -194,7 +156,7 @@ export class BosSim extends BaseSim<BosState> {
           w.step();
           if (k % 12 === 11) yield;
         }
-        n = w.targets.filter((t) => w.fallen(t)).length - (mid >= 0 && w.fallen(w.targets[mid]) ? 9 : 0);
+        n = w.targets.filter((t) => w.fallen(t)).length;
       } finally {
         w.dispose();
       }
@@ -203,9 +165,7 @@ export class BosSim extends BaseSim<BosState> {
         best = c;
       }
     }
-    const e = ERR[this.cfg.difficulty].map(
-      (v) => v * (this.classic ? { easy: 2.6, normal: 3.1, hard: 3.3 }[this.cfg.difficulty] : 1),
-    );
+    const e = ERR[this.cfg.difficulty];
     return {
       yaw: clamp(best.yaw + this.bot.range(-1, 1) * e[0], -R.yawMax, R.yawMax),
       power: clamp(best.power + this.bot.range(-1, 1) * e[1] * 0.5, 0.2, 1),
@@ -221,8 +181,7 @@ export class BosSim extends BaseSim<BosState> {
   }
   private guess(wide = 0) {
     const d = this.cfg.difficulty,
-      up = this.w.targets.filter((t) => t.lane === this.laneOf(this.s.player) && !t.down),
-      live = this.classic && up.length > 1 ? up.filter((t) => !this.isCentre(t)) : up;
+      live = this.w.targets.filter((t) => t.lane === this.laneOf(this.s.player) && !t.down);
     if (!live.length) return { yaw: 0, power: 0.6 };
     const scored = live
       .map((t) => ({
@@ -232,10 +191,7 @@ export class BosSim extends BaseSim<BosState> {
           this.bot() * (d === 'easy' ? 2 : 0.5),
       }))
       .sort((a, b) => b.n - a.n)[0].t;
-    const away = this.classic && !this.isCentre(scored) ? (Math.sign(scored.home.x) as 1 | -1) : this.bot.sign(),
-      off =
-        away *
-        (this.classic ? (up.length > 1 ? this.bot.range(0, 0.07) : 0) : d === 'easy' ? 0 : wide ? this.bot.range(0, 0.16) : 0.05);
+    const off = this.bot.sign() * (d === 'easy' ? 0 : wide ? this.bot.range(0, 0.16) : 0.05);
     const yaw =
       atan2(scored.home.x + off - this.laneX(this.s.player), R.throwZ - 0.5 - scored.home.z) + this.bot.range(-1, 1) * ERR[d][0];
     return { yaw: clamp(yaw, -R.yawMax, R.yawMax), power: clamp(0.74 + this.bot.range(-1, 1) * ERR[d][1], 0.2, 1) };
@@ -331,8 +287,6 @@ export class BosSim extends BaseSim<BosState> {
         }
         this.chain = 0;
         this.quietFor = 0;
-        this.foul = false;
-        this.wasUp = this.w.targets.map((t) => !t.down);
         s.phase = 'roll';
         s.pt = 0;
         this.hud.enabled = false;
@@ -368,11 +322,7 @@ export class BosSim extends BaseSim<BosState> {
         this.emit('tip', { i: t.index, x: t.home.x, z: t.home.z, flag: own });
         if (own) {
           s.downNow++;
-          if (this.classic) {
-            if (this.isCentre(t) && s.targets.some((q, i) => !this.isCentre(q) && this.wasUp[i])) this.foul = true;
-            this.stats[s.player].seeds++;
-            this.rowSeeds[s.player]++;
-          } else if (!s.practice) {
+          if (!s.practice) {
             this.award(`seed-${t.lane}-${t.index}`, s.player, pointsFor(this.chain));
             this.stats[s.player].seeds++;
             this.chain++;
@@ -384,9 +334,7 @@ export class BosSim extends BaseSim<BosState> {
     this.quietFor = this.w.quiet() ? this.quietFor + STEP : 0;
     if (this.quietFor > 0.2 || s.pt > R.maxShot) this.judge();
   }
-  private wasUp: boolean[] = [];
   private judge() {
-    if (this.classic) return this.judgeRow();
     const s = this.s,
       lane = s.practice ? 0 : s.player,
       n = s.downNow,
@@ -408,73 +356,7 @@ export class BosSim extends BaseSim<BosState> {
     this.go('judge');
     this.say(null);
   }
-  /** Nothing is decided until every seed has stopped moving. */
-  private judgeRow() {
-    const s = this.s,
-      left = s.standing[0],
-      me = s.player,
-      S = this.stats[me];
-    let won = -1;
-    if (this.foul) {
-      won = 1 - me;
-      S.foul++;
-      this.toast('bos.c.foul', 'bad', { p: won });
-    } else if (left === 0) {
-      won = me;
-      this.toast('bos.c.won', 'great', { p: me });
-    } else if (s.downNow) this.toast('bos.c.again', s.downNow > 1 ? 'great' : 'good', { n: s.downNow });
-    else {
-      S.left++;
-      this.toast('bos.c.miss', 'info');
-      // both sides have thrown enough: the steadier hand takes the row
-      if (this.used[0] >= CLASSIC.tries && this.used[1] >= CLASSIC.tries)
-        won = this.rowSeeds[0] === this.rowSeeds[1] ? SHARED : this.rowSeeds[0] > this.rowSeeds[1] ? 0 : 1;
-    }
-    if (won >= 0) {
-      this.rows[won]++;
-      S.clear = 1;
-      this.stats[won].rows = this.rows[won];
-      this.award(`row${s.row}`, won, 1);
-      this.emit('clear', { p: won });
-      this.emit('roundEnd', { i: s.row });
-    }
-    if (won === SHARED) {
-      this.toast('bos.c.shared', 'info');
-      this.emit('roundEnd', { i: s.row });
-    }
-    this.rowWon = won;
-    this.go('judge');
-    this.say(null);
-  }
-  private rowWon = -1;
-  private afterRow() {
-    const s = this.s;
-    if (this.rowWon === -1) {
-      if (s.downNow) return this.go('survey');
-      const nx = 1 - s.player;
-      if (!this.pass(nx, 'handoff.bos', false)) this.go('survey', nx);
-      return;
-    }
-    if (Math.max(...this.rows) >= CLASSIC.need || s.row >= CLASSIC.most - 1) {
-      const a = this.stats[0];
-      return this.finish({
-        scores: this.hud.scores,
-        stats: this.stats,
-        statKey: 'bos.c.stat',
-        unit: 'unit.points',
-        record: [...this.hud.scores],
-        tip: a.foul ? 'bos.c.tipFoul' : a.left > 2 ? 'bos.c.tipMiss' : 'bos.c.tipGood',
-      });
-    }
-    s.row++;
-    this.rowSeeds = [0, 0];
-    this.used = [0, 0];
-    this.setup(false);
-    const first = s.row % 2;
-    if (first === s.player || !this.pass(first, 'handoff.bos', false)) this.go('survey', first);
-  }
   private after() {
-    if (this.classic) return this.afterRow();
     const s = this.s;
     if (s.practice) {
       this.practiceShots++;

@@ -1,5 +1,17 @@
 # What changed
 
+## Version 4: big teams online, and three games rebuilt
+
+2 January 2027. Asked for by the owner, who grew up with these games.
+
+- **Rooms for 20 people.** Three friends joined and only two could play. Now everybody who says yes gets in. Nine games hold all of them in one match. The others run as pairs at the same time, and the pairs' wins are added up.
+- **Girls against boys.** Team games split people that way, up to ten a side, and even the sides out when they have to.
+- **Nobody spoils the game by leaving.** In a match of three or more the computer takes the empty place and the others play on.
+- **Bos Angkunh** now has two teams with five angkunh each, side by side in one long row, throwing at each other's row. Fallen ones are counted, and the winners knock the losers' knees that many times with two angkunh.
+- **Pongrat** has at least seven couples. You cut between any couple, run, meet and swap partners anywhere round the ring. With many people two chases run at once.
+- **Leak Kanseng** has a full ring of at least ten. The scarf can be left behind anybody, and whoever finds it chases the walker and beats them with it, in fun, until they sit down.
+- **Tutorials** for these three were written and spoken again, and show once more to people who saw the old ones.
+
 ## Version 3.1: smooth on weak devices, and a spoken tutorial in every game
 
 2 January 2027. Asked for by the owner after trying it on an iPhone 16 Pro Max and an unplugged gaming laptop.

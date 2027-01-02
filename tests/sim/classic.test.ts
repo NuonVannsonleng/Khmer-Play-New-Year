@@ -1,3 +1,5 @@
+import type { LeakRingSim } from '@/games/leak-kanseng/classic';
+import type { PongSim } from '@/games/pongrat/classic';
 import { describe, expect, it } from 'vitest';
 import { createSim, isLive } from '@/games/registry';
 import type { GameModeId, VariantId } from '@/games/core/types';
@@ -70,25 +72,42 @@ it.each(ALL.filter(([m, v]) => isLive(m, v)))(
   },
 );
 describe('classic rules', () => {
-  it('Leak Kanseng: the hidden cloth is announced to nobody', async () => {
-    for (const seed of [3, 50, 87]) {
-      const s = await createSim(cfg('leak-kanseng', ['human', 'bot'], { seed, variant: 'classic', difficulty: 'hard' }));
+  it('Leak Kanseng: the scarf can be left behind anybody, and nobody is told', async () => {
+    const seats = new Set<number>();
+    for (const seed of [3, 50, 87, 12, 9, 31]) {
+      const s = (await createSim(
+        cfg('leak-kanseng', [seed % 2 ? 'human' : 'bot', 'bot'], { seed, variant: 'classic' }),
+      )) as LeakRingSim;
       for (let i = 0; i < 60 * 300 && !s.done; i++) {
-        const ev = s.fixedStep();
-        const after = s.snapshot() as {
-          seated?: number;
-          phase: string;
-          inHand?: boolean;
-          scarf: { angle: number } | null;
-          angle: number;
-        };
-        if (after.seated === undefined) continue;
-        expect(ev.some((e) => e.type === 'drop')).toBe(false);
-        // the empty hand shows only once the walker is well past
-        if (after.phase === 'away' && after.inHand === false) expect(after.angle - after.scarf!.angle).toBeGreaterThan(0.5);
+        for (const e of s.fixedStep())
+          if (e.type === 'hiddenDrop') {
+            seats.add(e.i!);
+            // whoever sits still keeps the same words on the screen
+            if (s.snapshot().walker !== 0) expect(s.hud.caption?.k).toBe('leak.c.sit');
+          }
+        const x = s.snapshot();
+        // somebody is always sitting in every seat but the one that was left
+        expect(x.seat.filter((v) => v < 0).length).toBe(x.phase === 'chase' ? 1 : 0);
       }
       s.dispose();
     }
+    expect(seats.size).toBeGreaterThan(7);
+  }, 20000);
+  it('Pongrat: couples are cut all round the ring, and partners really change', async () => {
+    const places = new Set<number>();
+    for (const seed of [1, 2, 3, 4]) {
+      const s = (await createSim(cfg('pongrat', ['human', 'bot'], { seed, variant: 'classic' }))) as PongSim,
+        before = s.snapshot().couples.map((c) => [...c.who]);
+      for (let i = 0; i < 60 * 300 && !s.done; i++) {
+        s.fixedStep();
+        const x = s.snapshot();
+        for (const c of x.chases) if (c.phase === 'run') places.add(c.gap);
+        expect(new Set(x.couples.flatMap((c) => c.who)).size).toBe(s.bodies);
+      }
+      expect(s.snapshot().couples.map((c) => [...c.who])).not.toEqual(before);
+      s.dispose();
+    }
+    expect(places.size).toBe(6);
   }, 20000);
   it('Lort Antaek: resting arms can be cleared and lifted arms cannot', () => {
     expect(heightAt(crossAt)).toBeGreaterThan(LORT.rest + 0.1);

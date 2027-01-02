@@ -22,8 +22,10 @@ export type GameModeId = (typeof MODE_IDS)[number];
 export const VARIANT_IDS = ['classic', 'main', 'challenges', 'claps', 'race'] as const;
 export type VariantId = (typeof VARIANT_IDS)[number];
 export type Difficulty = 'easy' | 'normal' | 'hard';
-export const AVATARS = ['dara', 'vannak', 'sreypov', 'rith', 'bopha', 'sokha'] as const;
+export const AVATARS = ['dara', 'vannak', 'sreypov', 'rith', 'bopha', 'sokha', 'maly', 'chan', 'veha'] as const;
 export type AvatarId = (typeof AVATARS)[number];
+const GIRLS: readonly string[] = ['dara', 'sreypov', 'bopha', 'maly'];
+export const isGirl = (a: string) => GIRLS.includes(a);
 
 export interface Player {
   id: string;
@@ -80,6 +82,7 @@ export type Scheme =
   | 'aim'
   | 'catch'
   | 'flick'
+  | 'knock'
   | 'throw'
   | 'dodge'
   | 'tug'
@@ -89,6 +92,8 @@ export type Scheme =
   | 'guard'
   | 'pull'
   | 'circle'
+  | 'drop'
+  | 'check'
   | 'sprint'
   | 'stick'
   | 'choose'
@@ -127,6 +132,7 @@ export interface Hud {
   rounds: number;
   roundUnit: CopyKey;
   scores: number[];
+  /** big teams: what each side has */ teams?: [number, number];
   time: number | null;
   caption: Msg | null;
   toast: (Msg & { id: number; tone: Tone }) | null;
@@ -158,6 +164,7 @@ export interface PlayerStats {
 export interface Outcome {
   scores: number[];
   winners: number[];
+  /** the team that won, -1 when the teams are level; not set when everyone plays for themselves */ side?: number;
   tie: boolean;
   stats: PlayerStats[];
   statKey: CopyKey;

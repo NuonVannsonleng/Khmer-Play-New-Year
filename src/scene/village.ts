@@ -398,7 +398,7 @@ export class Village {
         mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.5 });
       for (let i = -2; i <= 2; i++) {
         const s = new THREE.Mesh(geo, mat);
-        put(s, i * 0.26, 0.095, 1.25 + (i ? Math.abs(i) * 0.1 : -0.18));
+        put(s, i * 0.3, 0.095, 1.25);
         s.rotation.set(Math.PI / 2, 0, p.home, 'YXZ');
         s.rotation.y = p.home;
       }

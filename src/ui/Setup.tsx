@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { AVATARS, type AvatarId, type Difficulty, type GameModeId, type Player, type VariantId } from '@/games/core/types';
-import { isLive, MODES } from '@/games/registry';
+import { isCrowd, isLive, isTeams, lesson, MODES } from '@/games/registry';
 import { online as net } from '@/net/online';
 import { type CopyKey, modeKey } from '@/i18n';
 import { usePrefs } from '@/store/prefs';
@@ -27,7 +27,7 @@ export function Setup({ mode, local, online = false }: { mode: GameModeId; local
   const change = (i: number, p: Partial<Player>) => setPlayers((l) => l.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const wear = (i: number, a: AvatarId) =>
     setPlayers((l) => l.map((x, k) => (k === i ? { ...x, avatar: a } : x.avatar === a ? { ...x, avatar: l[i].avatar } : x)));
-  const taught = prefs.taught.includes(`${mode}:${variant}`);
+  const taught = prefs.taught.includes(lesson(mode, variant));
   const go = (again = false) => {
     if (online) {
       session.teach(
@@ -102,8 +102,13 @@ export function Setup({ mode, local, online = false }: { mode: GameModeId; local
             </p>
           </div>
         )}
-        {online && variant !== 'challenges' && (
-          <p className="font-semibold">{t(isLive(mode, variant) ? 'net.atOnce' : 'net.turns')}</p>
+        {online && (
+          <div className="rounded-2xl border border-line bg-panel p-3">
+            <p className="font-semibold">
+              {t(!isCrowd(mode, variant) ? 'net.pairs' : isTeams(mode, variant) ? 'net.sides' : 'net.everyone')}
+            </p>
+            <p className="text-soft">{t(isLive(mode, variant) ? 'net.atOnce' : 'net.turns')}</p>
+          </div>
         )}
         {local && (
           <div className="flex flex-col gap-3">

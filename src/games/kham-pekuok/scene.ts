@@ -4,8 +4,7 @@ import { P } from '@/scene/pose';
 import { castList, damp, disposeTree, type GameView, type Shot, v3, type ViewFactory } from '@/scene/view';
 import { KHAM, type KhamSim } from './classic';
 
-const X = [-0.78, 0.78],
-  BALL = 0.118;
+const BALL = 0.118;
 /** A jicama with real bites out of it: every bite pushes a hollow into the surface and shows the white inside. */
 class Jicama {
   readonly mesh: THREE.Mesh;
@@ -63,18 +62,26 @@ class Jicama {
 }
 export const createView: ViewFactory<KhamSim> = async (ctx, sim) => {
   const root = ctx.root,
-    ids = castList(ctx.cfg, 6),
-    acts = await Promise.all(ids.map((id, i) => ctx.actor(id, i < 2)));
+    N = Math.max(2, ctx.cfg.players.length),
+    gap = N > 4 ? 1.02 : 1.56,
+    seat = ctx.cfg.players.map((p, i) => ctx.cfg.players.slice(0, i).filter((q) => q.team === p.team).length),
+    // one team on the left of the pole, the other on the right
+    X = Array.from({ length: N }, (_, i) =>
+      N === 2 ? (i - 0.5) * gap : (ctx.cfg.players[i].team ? 1 : -1) * (gap * (0.62 + seat[i])),
+    ),
+    W = Math.max(...X.map(Math.abs)) + 1.12,
+    ids = castList(ctx.cfg, N > 8 ? N : N + 4),
+    acts = await Promise.all(ids.map((id, i) => ctx.actor(id, i < 2 && N < 12)));
   acts.forEach((a) => root.add(a.group));
-  const eaters = acts.slice(0, 2),
-    friends = acts.slice(2);
+  const eaters = acts.slice(0, N),
+    friends = acts.slice(N);
   bystanders(
     friends,
     [
-      [-2.5, -0.9],
-      [2.5, -0.9],
-      [-3.2, 0.1],
-      [3.2, 0.1],
+      [-W - 0.6, -0.9],
+      [W + 0.6, -0.9],
+      [-W - 1.3, 0.1],
+      [W + 1.3, 0.1],
     ],
     v3(0, 1.1, 0.2),
   );
@@ -90,13 +97,13 @@ export const createView: ViewFactory<KhamSim> = async (ctx, sim) => {
   });
   const top = 1.14 + KHAM.string;
   wood.add(
-    bamboo(v3(-1.9, 0, 0.3), v3(-1.9, top + 0.14, 0.3), 0.045),
-    bamboo(v3(1.9, 0, 0.3), v3(1.9, top + 0.14, 0.3), 0.045),
-    bamboo(v3(-2.15, top, 0.3), v3(2.15, top, 0.3), 0.038),
+    bamboo(v3(-W, 0, 0.3), v3(-W, top + 0.14, 0.3), 0.045),
+    bamboo(v3(W, 0, 0.3), v3(W, top + 0.14, 0.3), 0.045),
+    bamboo(v3(-W - 0.25, top, 0.3), v3(W + 0.25, top, 0.3), 0.038),
   );
   root.add(wood);
   const line = new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.9 });
-  const fruit = [0, 1].map((i) => {
+  const fruit = X.map((_, i) => {
     const j = new Jicama(i * 2),
       s = mesh(new THREE.CylinderGeometry(0.006, 0.006, 1, 6), line),
       ring = new THREE.Mesh(
@@ -125,11 +132,11 @@ export const createView: ViewFactory<KhamSim> = async (ctx, sim) => {
         } else if (e.type === 'win') {
           over = true;
           eaters.forEach((q, i) => {
-            const w = e.p === i || e.p === -1;
+            const w = e.p === sim.sideOf(i) || e.p === -1;
             q.play(w ? 'cheer' : 'laugh', { fade: 0.2 });
             q.mood = 'laugh';
           });
-          if (e.p! >= 0) ctx.world.celebrate(X[e.p!], 1.9, 0.3);
+          if (e.p! >= 0) ctx.world.celebrate(N === 2 ? X[e.p!] : (e.p ? 1 : -1) * W * 0.5, 1.9, 0.3);
           friends.forEach((f) => f.play('cheer', { fade: 0.2, then: 'clapLoop' }));
         } else if (e.type === 'brace') {
           over = false;
@@ -184,6 +191,17 @@ export const createView: ViewFactory<KhamSim> = async (ctx, sim) => {
       crumbs.update(dt);
     },
     shot(portrait): Shot {
+      if (N > 2)
+        return portrait
+          ? { at: v3(X[sim.eyes], 1.25, 0.2), yaw: 0.06, pitch: 0.1, w: 2.7, h: 2.3, fov: 36 }
+          : {
+              at: v3(X[sim.eyes] * Math.max(0, 1 - 3.4 / W), 1.25, 0.2),
+              yaw: 0.04,
+              pitch: 0.09,
+              w: Math.min(W * 2 + 0.4, 7.4),
+              h: 2.4,
+              fov: 34,
+            };
       const x = ctx.cfg.live || portrait ? X[sim.eyes] * (portrait ? 0.75 : 0.25) : 0;
       return portrait
         ? { at: v3(x, 1.32, 0.2), yaw: 0.06, pitch: 0.07, w: 1.95, h: 2.1, fov: 36 }

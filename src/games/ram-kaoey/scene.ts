@@ -5,15 +5,15 @@ import { RAM, type RamSim } from './classic';
 
 export const createView: ViewFactory<RamSim> = async (ctx, sim) => {
   const root = ctx.root,
-    acts = await Promise.all(castList(ctx.cfg, RAM.dancers).map((id, i) => ctx.actor(id, i < 2)));
+    acts = await Promise.all(castList(ctx.cfg, sim.dancers).map((id, i) => ctx.actor(id, i < 2 && sim.dancers < 12)));
   acts.forEach((a) => root.add(a.group));
-  const stools = ['#c8352f', '#2f6fb3', '#2f8a57', '#e0a526'].map((c) => {
-    const s = stool(c);
+  const stools = Array.from({ length: sim.dancers - 1 }, (_, i) => {
+    const s = stool(['#c8352f', '#2f6fb3', '#2f8a57', '#e0a526'][i % 4]);
     root.add(s);
     return s;
   });
   const you = groundRing(0.3, 0.37, '#ffd24a', 0.95);
-  root.add(you, groundRing(RAM.ring - 0.035, RAM.ring + 0.035, '#f6ead8', 0.35, 96));
+  root.add(you, groundRing(sim.ring - 0.035, sim.ring + 0.035, '#f6ead8', 0.35, 96));
   const amount = acts.map(() => 1),
     gone = acts.map(() => 0),
     fell: number[] = stools.map(() => 0);
@@ -66,9 +66,11 @@ export const createView: ViewFactory<RamSim> = async (ctx, sim) => {
         if (d.out) {
           // out: step aside and clap for the rest
           gone[i] = Math.min(1, gone[i] + dt * 0.7);
-          const n = d.out,
-            X = [-3.3, 3.3, -2.9, 2.9][(n - 1) % 4],
-            Z = [-0.4, -0.4, -1.8, -1.8][(n - 1) % 4];
+          const n = s.d.filter((o, k) => o.out && (o.out < d.out || (o.out === d.out && k < i))).length,
+            // left and right by turns, then farther round the back
+            g = (n % 2 ? 1 : -1) * (1.72 + Math.floor(n / 2) * (1.9 / sim.ring) * 0.42),
+            X = Math.sin(g) * (sim.ring + 1.35),
+            Z = Math.cos(g) * (sim.ring + 1.35);
           if (s.phase !== 'seated' || gone[i] > 0.6) {
             const dx = X - a.pos.x,
               dz = Z - a.pos.z,
@@ -115,6 +117,11 @@ export const createView: ViewFactory<RamSim> = async (ctx, sim) => {
       you.position.set(me.pos.x, 0.014, me.pos.z);
     },
     shot(portrait): Shot {
+      const k = sim.ring - RAM.ring;
+      if (k > 0.1)
+        return portrait
+          ? { at: v3(0, 0.6, 0), yaw: 0.1, pitch: 0.75, w: 4.7 + k * 2, h: 3.4 + k * 2, fov: 38 }
+          : { at: v3(0, 0.6, 0), yaw: 0.1, pitch: 0.55, w: 6.6 + k * 2.6, h: 3.3 + k * 1.8, fov: 34 };
       return portrait
         ? { at: v3(0, 0.75, 0), yaw: 0.1, pitch: 0.5, w: 4.7, h: 3.4, fov: 38 }
         : { at: v3(0, 0.72, 0), yaw: 0.1, pitch: 0.4, w: 6.6, h: 3.3, fov: 34 };

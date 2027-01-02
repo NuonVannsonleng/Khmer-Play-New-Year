@@ -554,7 +554,11 @@ jobs.leaks = async () => {
       'veay-kaom',
       'chol-chhoung',
     ])
-      await page.evaluate((x) => (window as unknown as Kp).khmerPlay.session.preview(x), m);
+      // wait until it has been drawn: parts that games share are only counted then
+      await page.evaluate(async (x) => {
+        await (window as unknown as Kp).khmerPlay.session.preview(x);
+        for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+      }, m);
     for (const m of ['bos-angkunh', 'sdaech-chong', 'chol-chhoung']) {
       await start(page, m);
       await page.waitForTimeout(250);

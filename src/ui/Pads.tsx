@@ -313,6 +313,12 @@ export function Pads({ hud }: { hud: Hud }) {
             <Pad k="act" main big disabled={off} icon="hand" label={t('pad.raise')} hint="Space" className="pad-wide" />
           </Row>
         );
+      case 'knock':
+        return (
+          <Row>
+            <Pad k="act" main big disabled={off} icon="hand" label={t('pad.knee')} hint="Space" className="pad-wide" />
+          </Row>
+        );
       case 'flick':
         return (
           <>
@@ -342,6 +348,22 @@ export function Pads({ hud }: { hud: Hud }) {
           <Row wide={touch}>
             <Pad k="alt" big disabled={off} icon="foot" label={t('pad.sneak')} hint="Shift" />
             <Pad k="act" main big disabled={off} icon="hand" label={t('pad.drop')} hint="Space" />
+          </Row>
+        );
+      case 'drop':
+      case 'check':
+        return (
+          <Row>
+            <Pad
+              k="act"
+              main
+              big
+              disabled={off}
+              icon={s === 'drop' ? 'hand' : 'eye'}
+              label={t(s === 'drop' ? 'pad.drop' : 'pad.check')}
+              hint="Space"
+              className="pad-wide"
+            />
           </Row>
         );
       case 'sprint':

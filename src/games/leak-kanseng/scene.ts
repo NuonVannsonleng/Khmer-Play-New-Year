@@ -3,6 +3,8 @@ import type { Actor } from '@/scene/actor';
 import { Chhoung, groundRing } from '@/scene/props';
 import { type GameView, type Shot, type ViewFactory, castList, chalk, damp, disposeTree, v3 } from '@/scene/view';
 import { RULES as R, seatAngle } from './rules';
+import type { LeakRingSim } from './classic';
+import { ringView } from './ring-scene';
 import type { LeakSim } from './sim';
 
 /** Ground position for a path angle. Angles grow anticlockwise seen from above. */
@@ -21,7 +23,9 @@ const wedge = (fill: boolean) => {
     }),
   );
 };
-export const createView: ViewFactory<LeakSim> = async (ctx, sim) => {
+export const createView: ViewFactory<LeakSim | LeakRingSim> = async (ctx, sim) =>
+  'ring' in sim ? ringView(ctx, sim) : arcadeView(ctx, sim);
+const arcadeView: ViewFactory<LeakSim> = async (ctx, sim) => {
   const root = ctx.root,
     ids = castList(ctx.cfg, 9),
     acts = new Map<string, Actor>();

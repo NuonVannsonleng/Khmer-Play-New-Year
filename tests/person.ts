@@ -62,8 +62,9 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
     }
   } else if (mode === 'bos-angkunh') {
     if (s.phase === 'aim') {
-      const up = s.targets.filter((q: any) => !q.down),
-        sides = up.filter((q: any) => Math.abs(q.x) > 0.2),
+      const classic = s.felled !== undefined,
+        up = s.targets.filter((q: any) => !q.down && (!classic || q.lane === s.side)),
+        sides = up.filter((q: any) => !classic && Math.abs(q.x) > 0.2),
         q = (sides.length ? sides : up).sort((a: any, b: any) => Math.abs(b.x) - Math.abs(a.x))[0];
       if (q) {
         m.err = m.shot === s.shotId ? m.err : (rnd() - 0.5) * 0.11;
@@ -74,7 +75,7 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
           if (Math.abs(want - s.yaw) < 0.012 && s.pt > 0.5) o.hold.act = true;
         } else o.hold.act = s.power < 0.6 + m.err * 3;
       }
-    }
+    } else if (s.phase === 'knock' && s.since > 0.5 && every('chous', 0.6)) o.tap.push('act');
   } else if (mode === 'teanh-proat') {
     const n = Math.floor(s.pulse + 0.06 + (m.jit ?? 0));
     if (s.phase === 'pull' && n !== m.beat) {
@@ -84,13 +85,14 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
     }
   } else if (mode === 'leak-kanseng') {
     if (h.scheme === 'sprint') {
-      if (every('foot', 0.19 + rnd() * 0.05)) o.tap.push(s.nextFoot);
-    } else if (h.scheme === 'sit') {
-      if (seen('empty', s.inHand === false && s.phase === 'away', 0.3)) o.tap.push('act');
-    } else {
-      o.hold.alt = s.moods[s.hint] !== 'calm';
-      if (s.eligible && s.travelled > 1.6 && s.moods[s.hint] === 'calm' && s.phase === 'walk' && every('drop', 0.4))
-        o.tap.push('act');
+      if (every('foot', 0.21 + rnd() * 0.05)) o.tap.push(s.legs[h.turn].foot);
+    } else if (h.scheme === 'check') {
+      // only what a person could see: the walker's hand is empty, and they have just passed behind me
+      const me = s.seat.indexOf(h.turn),
+        gone = s.cloth && (s.a - s.cloth.a) * 3 > 1.9;
+      if (seen('empty', !!gone, 0.5) && (s.cloth.seat === me ? true : rnd() < 0.3) && every('check', 2.5)) o.tap.push('act');
+    } else if (h.scheme === 'drop') {
+      if (s.beside >= 0 && s.walked > 3.2 && every('drop', 0.6)) o.tap.push('act');
     }
   } else if (mode === 'chab-kon-khlaeng') {
     const q = s.chain[3];
@@ -169,15 +171,14 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
       o.tap.push(rnd() < 0.03 ? 'left' : c.legs.foot);
     }
   } else if (mode === 'pongrat') {
-    const q = s.side[h.turn];
     if (h.scheme === 'tap') {
-      const a = s.a % (Math.PI * 2);
-      if (s.a > 7 && (a > 6.1 || a < 0.25) && every('tap', 0.6)) o.tap.push('act');
+      const c = s.chases.find((x: any) => x.phase === 'walk' && s.couples[x.side[0].couple].who.includes(h.turn));
+      if (c?.beside >= 0 && c.walked > 3.5 && every('tap', 0.6)) o.tap.push('act');
     } else if (h.scheme === 'swap') {
       if (seen('swap', true, 0.28) && every('swapped', 1)) o.tap.push('act');
-    } else if (s.phase === 'run') {
+    } else if (h.scheme === 'sprint') {
       seen('swap', false);
-      if (every('foot', 0.21 + rnd() * 0.05)) o.tap.push(q.legs.foot);
+      if (every('foot', 0.21 + rnd() * 0.05)) o.tap.push(s.legs[h.turn].foot);
     }
   } else if (mode === 'lout-bav') {
     const r = s.r[h.turn];
@@ -188,11 +189,13 @@ export function person(m: any, s: any, h: any, mode: string, variant: string, t:
       o.tap.push('act');
     }
   } else if (mode === 'dandeum-sloek') {
-    const me = s.r[h.turn],
-      he = s.r[1 - h.turn],
-      side = h.turn ? 1 : -1;
+    // the side I run for now
+    const at = s.who.indexOf(h.turn),
+      me = s.r[at],
+      he = s.r[1 - at],
+      side = at ? 1 : -1;
     let dx: number, dz: number;
-    if (s.holder === h.turn) {
+    if (s.holder === at) {
       dx = side * 6 - me.x;
       dz = (me.z - he.z) * 1.5;
     } else if (s.holder >= 0) {

@@ -23,6 +23,11 @@ const CONTROLS: Record<GameModeId, Partial<Record<VariantId, Control[]>> & { mai
     ),
   },
   'bos-angkunh': {
+    classic: both(
+      { keys: LR, icon: 'two', does: 'ctl.turn' },
+      { keys: SP, icon: 'hand', does: 'ctl.holdFlick' },
+      { keys: SP, icon: 'hand', does: 'ctl.knee' },
+    ),
     main: both({ keys: LR, icon: 'two', does: 'ctl.turn' }, { keys: SP, icon: 'hand', does: 'ctl.holdFlick' }),
   },
   'teanh-proat': {
@@ -31,9 +36,9 @@ const CONTROLS: Record<GameModeId, Partial<Record<VariantId, Control[]>> & { mai
   },
   'leak-kanseng': {
     classic: both(
-      { keys: SP, icon: 'hand', does: 'ctl.dropChase' },
+      { keys: SP, icon: 'hand', does: 'pad.drop' },
+      { keys: SP, icon: 'eye', does: 'pad.check' },
       { keys: LR, icon: 'foot', does: 'ctl.run' },
-      { keys: ['Shift'], icon: 'foot', does: 'pad.sneak' },
     ),
     main: both(
       { keys: SP, icon: 'hand', does: 'pad.drop' },

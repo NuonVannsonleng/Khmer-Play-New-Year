@@ -1,7 +1,8 @@
 import { hypot } from '../core/dmath';
 import { counts, FestSim } from '../core/fest';
 import { clamp } from '../core/rng';
-import { type Btn, type MatchConfig, STEP } from '../core/types';
+import type { CopyKey } from '@/i18n/en';
+import { type Btn, type Hud, type MatchConfig, type Params, STEP } from '../core/types';
 
 /**
  * Two teams with the same numbers, a leafy branch in the middle. The leader calls a number and those two run out.
@@ -43,6 +44,7 @@ export interface SloekState {
   result: number;
   touched: boolean;
   calls: number;
+  /** the person running on each side, or -1 for a friend */ who: [number, number];
 }
 const sgn = (i: number) => (i ? 1 : -1);
 export class SloekSim extends FestSim<SloekState> {
@@ -56,25 +58,49 @@ export class SloekSim extends FestSim<SloekState> {
   private tally = [0, 0];
   private quiet = 0;
   private order: number[] = [];
+  /** how many stand in each line */
+  get line() {
+    return this.big ? Math.max(4, this.members(0).length, this.members(1).length) : 4;
+  }
+  /** numbers that somebody answers to */
+  private get numbers() {
+    return this.big ? Math.max(this.members(0).length, this.members(1).length) : 4;
+  }
+  /** in teams everybody runs at least once */
+  private get calls() {
+    return Math.max(5, this.numbers);
+  }
   protected begin() {
     this.tally = [0, 0];
     this.quiet = 0;
-    this.order = [0, 1, 2, 3];
-    for (let i = 3; i > 0; i--) {
+    this.order = Array.from({ length: this.numbers }, (_, i) => i);
+    for (let i = this.order.length - 1; i > 0; i--) {
       const j = this.env.int(i + 1);
       [this.order[i], this.order[j]] = [this.order[j], this.order[i]];
     }
-    this.hud.roundUnit = this.local ? 'hud.call' : 'hud.toThree';
-    this.hud.rounds = 3;
+    this.hud.roundUnit = this.local || this.big ? 'hud.call' : 'hud.toThree';
+    this.hud.rounds = this.big ? this.calls : 3;
+    if (this.big) this.hud.teams = [0, 0];
     this.call(0);
   }
   /** where number n stands on its line */
-  static lineZ(n: number) {
-    return (n - 1.5) * 1.1;
+  lineZ(n: number) {
+    const l = this.line;
+    return (n - (l - 1) / 2) * (l > 5 ? 5.4 / l : 1.1);
+  }
+  /** Number n on this side. A short line has people with two numbers, so nobody runs against the computer. */
+  private runner(side: number, n: number) {
+    if (!this.big) return side;
+    const m = this.members(side);
+    return m.length ? m[n % m.length] : -1;
+  }
+  /** which side this person runs for now, or -1 */
+  private lane(i: number) {
+    return this.s.who.indexOf(i);
   }
   private call(n: number) {
-    const num = this.order[n % 4],
-      z = SloekSim.lineZ(num),
+    const num = this.order[n % this.order.length],
+      z = this.lineZ(num),
       one = (i: number): Runner => ({
         x: sgn(i) * SLOEK.home,
         z,
@@ -98,25 +124,36 @@ export class SloekSim extends FestSim<SloekState> {
       result: -1,
       touched: false,
       calls: n,
+      who: [this.runner(0, num), this.runner(1, num)],
     };
-    this.hud.round = this.local ? n + 1 : this.hud.round;
-    this.all('snatch', 'sloek.listen', { extra: { n: num + 1 } });
+    this.hud.round = this.local || this.big ? Math.min(this.hud.rounds, n + 1) : this.hud.round;
+    this.words('sloek.listen', 'sloek.listen', { extra: { n: num + 1 } });
     this.emit('ask');
   }
-  protected press(i: number, k: Btn) {
-    if (k === 'act' && this.s.phase === 'go') this.reach(i);
+  /** One thing for the two who run, another for the friends in the line. */
+  private words(run: CopyKey, rest: CopyKey, more: Partial<Hud> = {}, p?: Params) {
+    this.cfg.players.forEach((_, i) => {
+      const on = this.lane(i) >= 0;
+      this.ctl(i, on ? 'snatch' : 'none', on ? run : rest, more, p);
+    });
   }
+  protected press(i: number, k: Btn) {
+    if (k === 'act' && this.s.phase === 'go' && this.lane(i) >= 0) this.reach(this.lane(i));
+  }
+  /** i is a side here, not a person */
   private reach(i: number) {
     const s = this.s,
+      me = s.who[i as 0 | 1],
+      he = s.who[(1 - i) as 0 | 1],
       r = s.r[i as 0 | 1];
     if (r.tired > 0 || r.bend > 0) return;
-    if (s.holder < 0 && hypot(r.x - s.leaf.x, r.z - s.leaf.z) <= SLOEK.reach + (this.cfg.assist && this.hand(i) ? 0.15 : 0)) {
+    if (s.holder < 0 && hypot(r.x - s.leaf.x, r.z - s.leaf.z) <= SLOEK.reach + (this.cfg.assist && this.hand(me) ? 0.15 : 0)) {
       s.holder = i;
       r.bend = 0.2;
-      if (this.stats[i]) this.stats[i].grabs++;
+      if (this.stats[me]) this.stats[me].grabs++;
       this.emit('grab', { p: i });
-      this.ctl(i, 'snatch', 'sloek.home');
-      this.ctl(1 - i, 'snatch', 'sloek.chase');
+      this.ctl(me, 'snatch', 'sloek.home');
+      this.ctl(he, 'snatch', 'sloek.chase');
       s.r[(1 - i) as 0 | 1].plan = this.bot.range(...this.skill.react);
       return;
     }
@@ -170,7 +207,7 @@ export class SloekSim extends FestSim<SloekState> {
         s.pt = 0;
         this.emit('called', { i: s.number });
         this.emit('drum', { v: 1 });
-        this.all('snatch', 'sloek.go', {}, { n: s.number + 1 });
+        this.words('sloek.go', 'sloek.cheer', {}, { n: s.number + 1 });
       }
       return;
     }
@@ -183,7 +220,7 @@ export class SloekSim extends FestSim<SloekState> {
       r.bend = Math.max(0, r.bend - STEP);
       r.lunge = Math.max(0, r.lunge - STEP);
       r.tired = Math.max(0, r.tired - STEP);
-      let [wx, wz] = this.hand(i) ? this.dir(i) : this.think(i);
+      let [wx, wz] = this.hand(s.who[i]) ? this.dir(s.who[i]) : this.think(i);
       const l = hypot(wx, wz);
       if (l > 1) {
         wx /= l;
@@ -211,7 +248,7 @@ export class SloekSim extends FestSim<SloekState> {
       this.cfg.players.forEach((_, i) => this.note(i, 'sloek.stall', 'info'));
       this.emit('whistle');
       // nobody has come for the leaves for a while: the game is over as it stands
-      if (++this.quiet < SLOEK.quiet) this.call(s.calls + 1);
+      if (++this.quiet < SLOEK.quiet && (!this.big || s.calls + 1 < this.calls)) this.call(s.calls + 1);
       else this.end();
     }
   }
@@ -223,14 +260,16 @@ export class SloekSim extends FestSim<SloekState> {
     s.touched = touched;
     this.tally[w]++;
     this.quiet = 0;
-    if (counts(this, w)) {
-      this.stats[w][touched ? 'touches' : 'home']++;
-      this.award(`call${this.hud.turn}-${s.calls}`, w, 1);
+    const me = s.who[w as 0 | 1];
+    if (this.big) this.hud.teams = [this.tally[0], this.tally[1]];
+    if (me >= 0 && counts(this, me)) {
+      this.stats[me][touched ? 'touches' : 'home']++;
+      this.award(`call${this.hud.turn}-${s.calls}`, me, 1);
     }
     this.all('none', null);
-    for (const i of [0, 1])
+    for (const i of [0, 1] as const)
       this.note(
-        i,
+        s.who[i],
         i === w ? (touched ? 'sloek.caught' : 'sloek.scored') : touched ? 'sloek.tagged' : 'sloek.away',
         i === w ? 'great' : 'bad',
       );
@@ -239,6 +278,12 @@ export class SloekSim extends FestSim<SloekState> {
   }
   private next() {
     const n = this.tally[0] + this.tally[1];
+    // teams: everybody has run, and then until one side is ahead
+    if (this.big) {
+      if (this.s.calls + 1 < this.calls || (this.tally[0] === this.tally[1] && this.s.calls < this.calls + 4))
+        return this.call(this.s.calls + 1);
+      return this.end();
+    }
     if (this.local ? n < 3 : Math.max(...this.tally) < SLOEK.need) return this.call(this.s.calls + 1);
     this.end();
   }
@@ -251,6 +296,7 @@ export class SloekSim extends FestSim<SloekState> {
       unit: 'unit.points',
       record: [...this.hud.scores],
       tip: 'sloek.tip',
+      side: this.big ? (this.tally[0] === this.tally[1] ? -1 : this.tally[0] > this.tally[1] ? 0 : 1) : undefined,
       rank: (a, b) => this.hud.scores[b] - this.hud.scores[a] || this.stats[b].home - this.stats[a].home,
     });
   }

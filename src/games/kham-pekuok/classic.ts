@@ -28,6 +28,7 @@ export interface KhamState {
   pt: number;
   time: number;
   fruit: Fruit[];
+  /** the side that ate more, -1 when level */ won: number;
 }
 export class KhamSim extends FestSim<KhamState> {
   constructor(c: MatchConfig) {
@@ -42,8 +43,9 @@ export class KhamSim extends FestSim<KhamState> {
       phase: 'ready',
       pt: 0,
       time: KHAM.time,
-      fruit: [0, 1].map((i) => ({
-        th: 0.34 * (i ? -1 : 1),
+      won: -1,
+      fruit: Array.from({ length: Math.max(2, this.cfg.players.length) }, (_, i) => ({
+        th: 0.34 * (i % 2 ? -1 : 1),
         w: 0,
         roll: 0,
         left: KHAM.bites,
@@ -53,12 +55,21 @@ export class KhamSim extends FestSim<KhamState> {
         last: -9,
       })),
     };
+    if (this.big) this.hud.teams = [0, 0];
     this.hud.rounds = this.local ? 2 : 1;
     this.hud.round = this.hud.turn + 1;
     this.hud.roundUnit = 'hud.turn';
     this.hud.time = KHAM.time;
     this.all('bite', 'kham.ready');
     this.emit('brace');
+  }
+  /** What a team ate, for each person in it, so that five can meet four. */
+  private sides(): [number, number] {
+    const f = (k: number) => {
+      const m = this.members(k);
+      return Math.round((m.reduce((a, i) => a + KHAM.bites - this.s.fruit[i].left, 0) / Math.max(1, m.length)) * 10) / 10;
+    };
+    return [f(0), f(1)];
   }
   /** sideways distance from the mouth */
   off(f: Fruit, ago = 0) {
@@ -88,10 +99,12 @@ export class KhamSim extends FestSim<KhamState> {
           if (big) st.big++;
         }
         this.award(`bite-${i}-${f.left}`, i, n);
+        if (this.big) this.hud.teams = this.sides();
       }
       this.note(i, big ? 'kham.big' : 'kham.good', big ? 'great' : 'good');
       this.emit('bite', { p: i, v: n, flag: big });
-      if (!f.left) this.over();
+      // in teams, everybody on one side has to finish
+      if (!f.left && (!this.big || this.members(this.sideOf(i)).every((m) => !this.s.fruit[m].left))) this.over();
     } else {
       f.bump = KHAM.bump;
       f.w += Math.sign(f.th || 1) * 0.9;
@@ -149,14 +162,15 @@ export class KhamSim extends FestSim<KhamState> {
     s.phase = 'over';
     s.pt = 0;
     this.all('none', null);
+    const two = this.big ? this.sides() : ate;
     s.fruit.forEach((_, i) => {
-      const o = ate[1 - i];
-      this.note(i, ate[i] > o ? 'kham.won' : ate[i] < o ? 'kham.lost' : 'kham.even', ate[i] >= o ? 'great' : 'info', {
-        n: ate[i],
-      });
+      const k = this.sideOf(i),
+        me = two[k],
+        o = two[1 - k];
+      this.note(i, me > o ? 'kham.won' : me < o ? 'kham.lost' : 'kham.even', me >= o ? 'great' : 'info', { n: ate[i] });
     });
-    const w = ate[0] === ate[1] ? -1 : ate[0] > ate[1] ? 0 : 1;
-    this.emit('win', { p: w });
+    s.won = two[0] === two[1] ? -1 : two[0] > two[1] ? 0 : 1;
+    this.emit('win', { p: s.won });
     this.emit('roundEnd');
   }
   private close() {
@@ -168,6 +182,7 @@ export class KhamSim extends FestSim<KhamState> {
       unit: 'unit.bites',
       record: [...this.hud.scores],
       tip: 'kham.tip',
+      side: this.big ? this.s.won : undefined,
       rank: (a, b) => this.hud.scores[b] - this.hud.scores[a] || this.stats[a].missed - this.stats[b].missed,
     });
   }

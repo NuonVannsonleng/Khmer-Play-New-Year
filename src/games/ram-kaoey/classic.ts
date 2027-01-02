@@ -35,10 +35,17 @@ export interface RamState {
   /** angle of every stool still standing */ stools: number[];
   taken: number[];
   lost: number;
+  /** friends without a stool this time */ outs: number[];
 }
 export class RamSim extends FestSim<RamState> {
+  readonly dancers: number;
+  /** the ring people dance on, and the one the stools stand on */ readonly ring: number;
+  readonly inner: number;
   constructor(c: MatchConfig) {
     super(c);
+    this.dancers = Math.max(RAM.dancers, c.players.length);
+    this.ring = Math.max(RAM.ring, this.dancers * 0.235);
+    this.inner = Math.max(RAM.seats, (this.dancers - 1) * 0.125);
     this.init();
   }
   protected blank() {
@@ -52,8 +59,9 @@ export class RamSim extends FestSim<RamState> {
       round: 0,
       beat: 0,
       lost: -1,
-      d: Array.from({ length: RAM.dancers }, (_, i) => ({
-        a: (i / RAM.dancers) * TAU,
+      outs: [],
+      d: Array.from({ length: this.dancers }, (_, i) => ({
+        a: (i / this.dancers) * TAU,
         x: 0,
         z: 0,
         go: -1,
@@ -67,15 +75,29 @@ export class RamSim extends FestSim<RamState> {
       taken: [],
     };
     this.hud.roundUnit = 'hud.round';
-    this.hud.rounds = RAM.dancers - 1;
+    let n = this.dancers,
+      r = 0;
+    while (n > 1) {
+      n -= this.fewer(n);
+      r++;
+    }
+    this.hud.rounds = r;
     this.music();
   }
   private get inn() {
     return this.s.d.filter((d) => !d.out).length;
   }
+  /** With many dancers several stools go at once, so nobody waits long for the end. */
+  private fewer(n: number) {
+    return n > 5 ? Math.max(1, Math.round(n * 0.22)) : 1;
+  }
+  private radius() {
+    const n = this.s.stools.length;
+    return n === 1 ? 0 : Math.max(RAM.seats, n * 0.125);
+  }
   private music() {
     const s = this.s,
-      n = this.inn - 1;
+      n = this.inn - this.fewer(this.inn);
     s.round++;
     s.phase = 'dance';
     s.pt = 0;
@@ -115,7 +137,7 @@ export class RamSim extends FestSim<RamState> {
       bd = 99;
     s.stools.forEach((a, k) => {
       if (s.taken[k] >= 0) return;
-      const r = s.stools.length === 1 ? 0 : RAM.seats,
+      const r = this.radius(),
         m = hypot(sin(a) * r - d.x, cos(a) * r - d.z);
       if (m < bd) {
         bd = m;
@@ -127,7 +149,7 @@ export class RamSim extends FestSim<RamState> {
   }
   spot(k: number): [number, number] {
     const s = this.s,
-      r = s.stools.length === 1 ? 0 : RAM.seats;
+      r = this.radius();
     return [sin(s.stools[k]) * r, cos(s.stools[k]) * r];
   }
   protected step() {
@@ -144,10 +166,13 @@ export class RamSim extends FestSim<RamState> {
         const k = this.hand(i) ? this.dir(i)[0] : d.lean;
         // nobody may push past the person in front
         const ahead = Math.min(...s.d.filter((o) => o !== d && !o.out).map((o) => (wrapAngle(o.a - d.a) + TAU) % TAU || TAU));
-        const v = RAM.pace * (1 + 0.55 * k) * (ahead < 0.5 ? 0.35 : 1);
+        const v =
+          ((RAM.pace * RAM.ring) / this.ring) *
+          (1 + 0.55 * k) *
+          (ahead < ((0.5 * RAM.ring) / this.ring) * (this.dancers > 9 ? 0.45 : 1) ? 0.35 : 1);
         d.a = (d.a + v * STEP * (d.lock > 0 ? 0.3 : 1)) % TAU;
-        d.x = sin(d.a) * RAM.ring;
-        d.z = cos(d.a) * RAM.ring;
+        d.x = sin(d.a) * this.ring;
+        d.z = cos(d.a) * this.ring;
       } else if (s.phase === 'grab' && d.seat < 0) {
         if (!this.hand(i) && d.go < 0 && s.pt > d.react) this.run(i);
         if (d.go >= 0 && s.taken[d.go] >= 0) this.run(i);
@@ -180,14 +205,16 @@ export class RamSim extends FestSim<RamState> {
         s.d.forEach((d, i) => !d.out && this.ctl(i, 'dance', 'ram.grab'));
       }
     } else if (s.phase === 'grab' && s.taken.every((t) => t >= 0)) {
-      const k = s.d.findIndex((d) => !d.out && d.seat < 0);
-      s.lost = k;
-      s.d[k].out = s.round;
+      s.outs = s.d.map((_, i) => i).filter((i) => !s.d[i].out && s.d[i].seat < 0);
+      s.lost = s.outs[0];
       s.phase = 'seated';
       s.pt = 0;
-      this.ctl(k, 'none', 'ram.watch');
-      this.note(k, 'ram.out', 'bad');
-      this.emit('out', { p: k });
+      for (const k of s.outs) {
+        s.d[k].out = s.round;
+        this.ctl(k, 'none', 'ram.watch');
+        this.note(k, 'ram.out', 'bad');
+        this.emit('out', { p: k });
+      }
       s.d.forEach((d, i) => {
         if (d.out || !counts(this, i) || i >= this.cfg.players.length) return;
         this.stats[i].rounds++;

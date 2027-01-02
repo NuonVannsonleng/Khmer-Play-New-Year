@@ -16,7 +16,7 @@ const SHOTS: Record<string, [string, string, number, Cam]> = {
     0.1,
     { at: [-3.1, 1.3, 0], yaw: 1.15, pitch: 0.08, d: 3.2 },
   ],
-  'bos-angkunh': ['classic', `s.phase === 'aim' && s.charging`, 0.35, { at: [0.1, 0.35, 1.5], yaw: 0.5, pitch: 0.36, d: 2.7 }],
+  'bos-angkunh': ['classic', `s.phase === 'aim' && s.charging`, 0.35, { at: [0, 0.35, 0.2], yaw: 1.32, pitch: 0.34, d: 4.7 }],
   'teanh-proat': ['classic', `s.phase === 'pull' && s.pt > 2.2`, 0, { at: [-1.35, 0.8, 0], yaw: 0.6, pitch: 0.14, d: 4.5 }],
   'leak-kanseng': ['classic', `s.phase === 'chase' && s.pt > 0.7`, 0, { at: [0, 0.4, 0], yaw: 0.4, pitch: 0.52, d: 6.7 }],
   'chab-kon-khlaeng': [
@@ -46,7 +46,12 @@ const SHOTS: Record<string, [string, string, number, Cam]> = {
     0,
     { at: [3.1, 0.95, 0.85], yaw: 0.35, pitch: 0.1, d: 2.7 },
   ],
-  pongrat: ['classic', `s.phase === 'run' && s.pt > 0.7`, 0, { at: [0, 0.6, 0.4], yaw: 0.35, pitch: 0.34, d: 7.6 }],
+  pongrat: [
+    'classic',
+    `s.chases[0]?.phase === 'run' && s.chases[0].pt > 0.7`,
+    0,
+    { at: [0, 0.6, 0.4], yaw: 0.35, pitch: 0.34, d: 7.6 },
+  ],
   'lout-bav': [
     'classic',
     `s.phase === 'run' && s.r[0].x > 3 && s.r[0].air > 0.15`,

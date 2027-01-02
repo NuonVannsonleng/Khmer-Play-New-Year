@@ -5,7 +5,6 @@ import { groundRing } from '@/scene/props';
 import { castList, chalk, damp, type GameView, type Shot, v3, type ViewFactory } from '@/scene/view';
 import { BOUM, type BoumSim } from './classic';
 
-const Z = [0.85, -0.85];
 function bottle() {
   const g = new THREE.Group(),
     pts = [
@@ -43,17 +42,25 @@ function bottle() {
 }
 export const createView: ViewFactory<BoumSim> = async (ctx, sim) => {
   const root = ctx.root,
-    acts = await Promise.all(castList(ctx.cfg, 6).map((id, i) => ctx.actor(id, i < 2)));
+    N = Math.max(2, ctx.cfg.players.length),
+    gap = N > 10 ? 0.74 : N > 2 ? 0.95 : 1.7,
+    seat = ctx.cfg.players.map((p, i) => ctx.cfg.players.slice(0, i).filter((q) => q.team === p.team).length),
+    // one team in front, the other behind
+    Z = Array.from({ length: N }, (_, i) =>
+      N === 2 ? (0.5 - i) * gap : (ctx.cfg.players[i].team ? -1 : 1) * (0.5 + seat[i]) * gap,
+    ),
+    D = Math.max(...Z.map(Math.abs)) + gap * 0.44,
+    acts = await Promise.all(castList(ctx.cfg, N > 8 ? N : N + 4).map((id, i) => ctx.actor(id, i < 2 && N < 12)));
   acts.forEach((a) => root.add(a.group));
-  const run = acts.slice(0, 2),
-    friends = acts.slice(2);
+  const run = acts.slice(0, N),
+    friends = acts.slice(N);
   bystanders(
     friends,
     [
-      [-1.9, -2.6],
-      [0.3, -2.7],
-      [2.3, -2.5],
-      [4.9, -1.9],
+      [-1.9, -D - 1],
+      [0.3, -D - 1.1],
+      [2.3, -D - 0.9],
+      [4.9, -D - 0.3],
     ],
     v3(0, 0.9, 0),
   );
@@ -71,8 +78,8 @@ export const createView: ViewFactory<BoumSim> = async (ctx, sim) => {
     return { q, stream, reach: new Reach(a), bend: 0, level: 0, x: BOUM.from as number, stumble: 0 };
   });
   root.add(
-    chalk(BOUM.from + 0.25, -1.6, BOUM.from + 0.25, 1.6, 0.06),
-    chalk(BOUM.to - 0.15, -1.6, BOUM.to - 0.15, 1.6, 0.06),
+    chalk(BOUM.from + 0.25, -D, BOUM.from + 0.25, D, 0.06),
+    chalk(BOUM.to - 0.15, -D, BOUM.to - 0.15, D, 0.06),
     chalk(BOUM.from + 0.25, 0, BOUM.to - 0.15, 0, 0.03, '#f6ead8', 0.35),
   );
   const you = groundRing(0.3, 0.37, '#ffd24a', 0.95);
@@ -100,10 +107,10 @@ export const createView: ViewFactory<BoumSim> = async (ctx, sim) => {
         else if (e.type === 'win') {
           over = true;
           run.forEach((q, i) => {
-            q.play(e.p === i || e.p === -1 ? 'cheer' : 'laugh', { fade: 0.2 });
+            q.play(e.p === sim.sideOf(i) || e.p === -1 ? 'cheer' : 'laugh', { fade: 0.2 });
             q.mood = 'laugh';
           });
-          if (a) ctx.world.celebrate(a.pos.x, 1.9, a.pos.z);
+          if (a) ctx.world.celebrate(N === 2 ? a.pos.x : 0, 1.9, N === 2 ? a.pos.z : (e.p ? -1 : 1) * D * 0.5);
         } else if (e.type === 'brace') over = false;
       }
     },
@@ -113,7 +120,7 @@ export const createView: ViewFactory<BoumSim> = async (ctx, sim) => {
         const a = run[i],
           L = lanes[i],
           moving = c.st === 'go' || c.st === 'back',
-          dir = c.st === 'go' || c.st === 'pour' ? 1 : -1;
+          dir = c.st === 'go' || c.st === 'pour' || c.st === 'full' ? 1 : -1;
         L.x += (c.x - L.x) * damp(28, dt);
         if (Math.abs(c.x - L.x) > 2) L.x = c.x;
         a.pos.set(L.x, 0, Z[i]);
@@ -126,7 +133,9 @@ export const createView: ViewFactory<BoumSim> = async (ctx, sim) => {
         } else {
           a.turnTo((dir * Math.PI) / 2, dt, 9);
           if (moving) a.walk(0.15);
-          else if (a.current !== 'ready') a.play('ready', { fade: 0.2 });
+          else if (c.st === 'full') {
+            if (a.current !== 'cheer') a.play('cheer', { fade: 0.2 }).mood = 'laugh';
+          } else if (a.current !== 'ready') a.play('ready', { fade: 0.2 });
           const down = c.st === 'sip' ? 1 : 0;
           L.bend += (down - L.bend) * damp(8, dt);
           const b = L.bend,
@@ -170,7 +179,12 @@ export const createView: ViewFactory<BoumSim> = async (ctx, sim) => {
       drops.update(dt);
     },
     shot(portrait): Shot {
-      const x = run[sim.eyes].pos.x;
+      const x = run[sim.eyes].pos.x,
+        z = Z[sim.eyes] * 0.75;
+      if (N > 2)
+        return portrait
+          ? { at: v3(x * 0.85, 0.7, z), yaw: 0.22, pitch: 0.5, w: 3.6, h: 3.4, fov: 38, ease: 3 }
+          : { at: v3(x * 0.1, 0.5, z * 0.4), yaw: 0.06, pitch: 0.55, w: 9.2, h: Math.min(6, 2.4 + D), fov: 32 };
       return portrait
         ? { at: v3(x * 0.85, 0.8, 0), yaw: 0.22, pitch: 0.26, w: 3.3, h: 2.6, fov: 38, ease: 3 }
         : { at: v3(x * 0.16, 0.72, 0), yaw: 0.06, pitch: 0.24, w: 8.7, h: 2.6, fov: 32 };
