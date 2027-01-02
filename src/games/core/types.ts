@@ -34,6 +34,7 @@ export interface Player {
   team: 0 | 1;
   kind: 'human' | 'bot';
   ready: boolean;
+  /** hats and such from the shop; only for looks */ wear?: string[];
 }
 export interface MatchConfig {
   matchId: string;

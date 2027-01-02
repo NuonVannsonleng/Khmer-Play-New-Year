@@ -16,21 +16,30 @@ export const HOUSE = {
 /** In house space: z grows toward the steps. */
 export const PORCH_Z = HOUSE.hz + HOUSE.porch;
 
-export const ITEM_KINDS = ['table', 'stool', 'mat', 'bed', 'cabinet', 'flowers', 'lamp', 'hammock', 'fan', 'jar'] as const;
+/** Free for everybody, from the sculpted kit. */
+export const KIT_KINDS = ['table', 'stool', 'mat', 'bed', 'cabinet', 'flowers', 'lamp', 'hammock', 'fan', 'jar'] as const;
+/** From the shop, where they are called home-<kind>. */
+export const SHOP_KINDS = ['lantern', 'fish', 'drum', 'tv'] as const;
+export const ITEM_KINDS = [...KIT_KINDS, ...SHOP_KINDS] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 /** r: how much room it takes. use: what pressing E next to it does. */
-export const ITEMS: Record<ItemKind, { r: number; solid: boolean; use: 'sit' | 'lie' | 'light' | null; seat?: number }> = {
-  table: { r: 0.62, solid: true, use: null },
-  stool: { r: 0.26, solid: false, use: 'sit', seat: 0.34 },
-  mat: { r: 0.8, solid: false, use: 'sit', seat: 0.02 },
-  bed: { r: 0.85, solid: true, use: 'sit', seat: 0.46 },
-  cabinet: { r: 0.5, solid: true, use: null },
-  flowers: { r: 0.24, solid: true, use: null },
-  lamp: { r: 0.2, solid: true, use: 'light' },
-  hammock: { r: 0.9, solid: true, use: 'sit', seat: 0.5 },
-  fan: { r: 0.26, solid: true, use: 'light' },
-  jar: { r: 0.36, solid: true, use: null },
-};
+export const ITEMS: Record<ItemKind, { r: number; solid: boolean; use: 'sit' | 'lie' | 'light' | 'drum' | null; seat?: number }> =
+  {
+    table: { r: 0.62, solid: true, use: null },
+    stool: { r: 0.26, solid: false, use: 'sit', seat: 0.34 },
+    mat: { r: 0.8, solid: false, use: 'sit', seat: 0.02 },
+    bed: { r: 0.85, solid: true, use: 'sit', seat: 0.46 },
+    cabinet: { r: 0.5, solid: true, use: null },
+    flowers: { r: 0.24, solid: true, use: null },
+    lamp: { r: 0.2, solid: true, use: 'light' },
+    hammock: { r: 0.9, solid: true, use: 'sit', seat: 0.5 },
+    fan: { r: 0.26, solid: true, use: 'light' },
+    jar: { r: 0.36, solid: true, use: null },
+    lantern: { r: 0.3, solid: true, use: 'light' },
+    fish: { r: 0.3, solid: true, use: null },
+    drum: { r: 0.42, solid: true, use: 'drum' },
+    tv: { r: 0.5, solid: true, use: 'light' },
+  };
 export interface Item {
   id: number;
   kind: ItemKind;

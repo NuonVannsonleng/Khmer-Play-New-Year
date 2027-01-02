@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { homeMade } from './wear';
 import { asset } from '@/url';
 import { newYearSign } from './sign';
 import { HOUSE } from '@/village/house';
@@ -224,6 +225,8 @@ export class Land {
   }
   /** One piece of furniture, ready to place. */
   item(kind: string) {
+    const own = homeMade(kind);
+    if (own) return own;
     const g = new THREE.Group();
     for (const l of ['near', 'glow'] as const) {
       const m = this.models.get(`item-${kind}:${l}`);

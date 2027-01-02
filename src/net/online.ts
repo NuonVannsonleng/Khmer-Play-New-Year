@@ -309,8 +309,10 @@ function shut() {
 }
 /** The state only arrives when it changes, so the host keeps hearing itself through the same door as everyone else. */
 function makeHost(code: string, tries: number) {
-  host = new Host({ name: myName(), avatar: usePrefs.getState().seats[0].avatar }, news, () =>
-    Math.floor(Math.random() * 1_000_000),
+  host = new Host(
+    { name: myName(), avatar: usePrefs.getState().seats[0].avatar, wear: usePrefs.getState().purse.wear },
+    news,
+    () => Math.floor(Math.random() * 1_000_000),
   );
   const h = host;
   line = hostLine(code, {
@@ -352,7 +354,7 @@ export const online = {
       open(p) {
         pipe = p;
         heard = spoke = sec();
-        p.send(hello(key(), myName(), usePrefs.getState().seats[0].avatar, game?.id));
+        p.send(hello(key(), myName(), usePrefs.getState().seats[0].avatar, game?.id, usePrefs.getState().purse.wear));
         remember(code, false);
       },
       receive: (m) => {
@@ -387,9 +389,10 @@ export const online = {
     }
     return code;
   },
-  /** Your name or face changed. */
+  /** Your name, face or clothes changed. */
   me() {
-    if (get().status === 'in') wish({ t: 'me', name: myName(), avatar: usePrefs.getState().seats[0].avatar });
+    if (get().status === 'in')
+      wish({ t: 'me', name: myName(), avatar: usePrefs.getState().seats[0].avatar, wear: usePrefs.getState().purse.wear });
   },
   ask: (mode: GameModeId, variant: VariantId, difficulty: Difficulty, assist: boolean) =>
     wish({ t: 'ask', mode, variant, difficulty, assist }),

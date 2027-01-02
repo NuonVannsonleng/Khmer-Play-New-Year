@@ -1,5 +1,16 @@
 # What changed
 
+## Version 6: coins and a shop
+
+2 January 2027. Asked for by the owner.
+
+- **Coins** for playing: 10 for finishing a game, 10 more for winning, 30 the first time you play each game, 20 for a badge, 5 for a new best and 5 for playing with a friend. Everybody starts with 50. People who played before get the coins for the games and badges they already have.
+- **A shop with 22 things:** six hats and crowns, three kramas and a jasmine garland, five things for your back, three trails that follow your steps, and four pieces for the house. Tap one to see it on yourself before you buy.
+- **Three ways in:** the stall with the blue sign beside the yard, the coin button at the top, and the opening menu.
+- **Friends see what you wear**, in the village and in matches, also online.
+- **Kept on the device.** There is no login and no real money. Another phone or browser has its own purse, and clearing the browser's data empties it. Erasing records keeps coins and bought things.
+- **Everybody needs the new version** to play together online: reload the page.
+
 ## Version 5: a village to find your way in, and a dance to join
 
 2 January 2027. Asked for by the owner.

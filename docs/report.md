@@ -1,6 +1,25 @@
 # Test report and known issues
 
-2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; versions 3.1 to 5 have not been tried on either yet, as far as we know.
+2 January 2027. Windows 11 laptop, Chrome, production build. Phone sizes were **emulated**. The owner tried version 3 on an iPhone 16 Pro Max and an unplugged laptop and found it slow; versions 3.1 to 6 have not been tried on either yet, as far as we know.
+
+## Results, version 6
+
+| Check                                       | Result                                                                                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Typecheck, lint, production build           | Pass                                                                                                                                                                                  |
+| Rule tests (`npm test`)                     | 346 of 346. New: prices, pay, saved purses that are broken or edited, and what friends' phones send                                                                                   |
+| Interface checks (`npm run smoke`)          | All pass. New: try on, buy, reload, take off and furnish, on four screen shapes. One tutorial check failed once while the computer was busy with other tests and passed when repeated |
+| Alone at computer size, shared at 440×956   | All 26 games and versions finished and paid coins, both ways                                                                                                                          |
+| Online, three separate browsers in one room | All 26 finished, and everybody in a match agreed on the result                                                                                                                        |
+| Online session                              | Pass. New: a bought hat is seen on the other screens, in the village and in the match                                                                                                 |
+
+**Speed.** The village takes 11.9 ms a frame at 1920×1080 on the built-in Intel graphics. With 19 friends in one place it takes 19.4 ms, and 19.6 ms when all of them wear four things from the shop. At Auto the game lowers detail when frames get slow.
+
+**New known issues**
+
+1. Prices and pay are our guess. Nobody has played long enough to say if they feel right.
+2. The purse is an ordinary saved value in the browser. Anybody who knows how can change their own; it gives no advantage in a game.
+3. Hair moves on its own and can poke through a hat or a kite for a moment.
 
 ## Results, version 5
 

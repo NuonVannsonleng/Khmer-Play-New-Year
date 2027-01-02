@@ -1,7 +1,8 @@
 /** Sculpts everything that stands around the open village, one model per kind, and the house you can go into. */
 import { statSync, writeFileSync } from 'node:fs';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { HOUSE, ITEM_KINDS, type ItemKind, PORCH_Z } from '../src/village/house';
+import { HOUSE, KIT_KINDS, PORCH_Z } from '../src/village/house';
+type KitKind = (typeof KIT_KINDS)[number];
 import type { Kind } from '../src/village/map';
 import { type Mesh, type Rgb, append, emptyMesh, hex, mixRgb, part, recomputeNormals, sweep } from './lib/mesh';
 import { type V3, add, displace, ellipsoid, mix, mul, noise3, rng, sub, norm, cross } from './lib/sdf';
@@ -1549,7 +1550,7 @@ function bigHouse(): Record<string, Mesh> {
   shade([base, walls.n, walls.s, walls.e, walls.w, roof], occluder([base, walls.n, walls.s, walls.e, walls.w]));
   return { base, roof, glow, 'wall-n': walls.n, 'wall-s': walls.s, 'wall-e': walls.e, 'wall-w': walls.w };
 }
-const items: Record<ItemKind, () => Parts> = {
+const items: Record<KitKind, () => Parts> = {
   table: () => {
     const near = emptyMesh();
     append(
@@ -1869,7 +1870,7 @@ async function main() {
   prims.length = 0;
   for (const [k, m] of Object.entries(bigHouse()))
     prims.push({ name: k, mesh: m, mat: { name: k === 'glow' ? 'glow' : 'near' } });
-  for (const k of ITEM_KINDS) add3(`item-${k}`, items[k]());
+  for (const k of KIT_KINDS) add3(`item-${k}`, items[k]());
   await writeGlb('public/models/home.glb', prims);
   console.log(lines.join(', '));
   for (const f of ['kit.glb', 'kit-leaves.json', 'home.glb'])

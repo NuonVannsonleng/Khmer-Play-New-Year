@@ -11,6 +11,7 @@ import {
   MODE_IDS,
   type VariantId,
 } from '@/games/core/types';
+import { isGood, readWear, type Wear } from '@/shop/goods';
 import { isCrowd, isLive, MODES } from '@/games/registry';
 import type { Packet } from './loop';
 
@@ -19,7 +20,7 @@ import type { Packet } from './loop';
  * who is asking whom to play, and which games are on. The others send wishes and receive the list.
  * Nothing in here knows how the phones are connected, so tests can use pretend wires.
  */
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export const MAX_PEOPLE = 20;
 /**
  * Seconds. gone: how long two people wait for a lost phone. crowd: how long many people do, before the computer takes
@@ -31,6 +32,7 @@ export interface Member {
   id: number;
   name: string;
   avatar: AvatarId;
+  /** things from the shop */ wear: Wear;
   /** heard from lately */ on: boolean;
 }
 export interface Invite {
@@ -76,7 +78,7 @@ export interface GamePacket {
 /** The same, with only the parts that concern the phone it is passed on to. */
 export type Passed = Omit<GamePacket, 'g' | 'a' | 'e'> & { a: number; e: [number, number] | null };
 export type Wish =
-  | { t: 'me'; name: string; avatar: AvatarId }
+  | { t: 'me'; name: string; avatar: AvatarId; wear: Wear }
   | { t: 'ask'; mode: GameModeId; variant: VariantId; difficulty: Difficulty; assist: boolean }
   | { t: 'yes' | 'no' | 'start' | 'cancel'; i: number }
   | { t: 'loaded' | 'again' | 'out'; g: number }
@@ -92,6 +94,7 @@ type Hello = {
   key: string;
   name: string;
   avatar: AvatarId;
+  wear: Wear;
   /** the match this phone is still in, if any */ g?: number;
 };
 export type Refusal = 'version' | 'full';
@@ -117,6 +120,7 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.i
   num = (v: unknown, lo = -1e9, hi = 1e9): v is number => typeof v === 'number' && v >= lo && v <= hi,
   int = (v: unknown, lo = 0, hi = 1e9): v is number => num(v, lo, hi) && Number.isInteger(v),
   one = <T extends string>(v: unknown, l: readonly T[]): v is T => l.includes(v as T);
+const okWear = (v: unknown): v is Wear => Array.isArray(v) && v.length <= 4 && v.every(isGood);
 export const cleanName = (v: unknown) =>
   typeof v === 'string'
     ? [...v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '').trim()].slice(0, 16).join('')
@@ -182,7 +186,7 @@ function okWish(m: unknown): m is Wish {
   if (!isObj(m)) return false;
   switch (m.t) {
     case 'me':
-      return typeof m.name === 'string' && one(m.avatar, AVATARS);
+      return typeof m.name === 'string' && one(m.avatar, AVATARS) && okWear(m.wear);
     case 'ask':
       return (
         one(m.mode, MODE_IDS) &&
@@ -234,7 +238,8 @@ function okCfg(c: unknown): c is MatchConfig {
         one(p.kind, ['human', 'bot']) &&
         (p.team === 0 || p.team === 1) &&
         typeof p.displayName === 'string' &&
-        one(p.avatar, AVATARS),
+        one(p.avatar, AVATARS) &&
+        okWear(p.wear),
     )
   );
 }
@@ -251,7 +256,7 @@ export function okNews(m: unknown): m is News {
         isObj(s) &&
         Array.isArray(s.members) &&
         s.members.length <= MAX_PEOPLE &&
-        s.members.every((x) => isObj(x) && int(x.id) && typeof x.name === 'string' && one(x.avatar, AVATARS)) &&
+        s.members.every((x) => isObj(x) && int(x.id) && typeof x.name === 'string' && one(x.avatar, AVATARS) && okWear(x.wear)) &&
         Array.isArray(s.invites) &&
         s.invites.every(
           (x) =>
@@ -327,11 +332,11 @@ export class Host {
   private nextThing = 1;
   private now = 0;
   constructor(
-    self: { name: string; avatar: AvatarId },
+    self: { name: string; avatar: AvatarId; wear?: Wear },
     private tell: (n: News) => void,
     private seed: () => number,
   ) {
-    this.state.members.push({ id: 0, name: cleanName(self.name), avatar: self.avatar, on: true });
+    this.state.members.push({ id: 0, name: cleanName(self.name), avatar: self.avatar, wear: readWear(self.wear), on: true });
   }
   /** A new wire. Returns what to call when something arrives on it, and when it closes. */
   connect(pipe: Pipe): { receive(m: unknown): void; closed(): void } {
@@ -372,8 +377,15 @@ export class Host {
       if (this.state.members.length >= MAX_PEOPLE) return refuse('full');
       g = { id: this.nextId++, key: h.key, pipe, heard: this.now };
       this.guests.push(g);
-      this.state.members.push({ id: g.id, name: this.called(cleanName(h.name)), avatar: this.free(h.avatar), on: true });
+      this.state.members.push({
+        id: g.id,
+        name: this.called(cleanName(h.name)),
+        avatar: this.free(h.avatar),
+        wear: [],
+        on: true,
+      });
     }
+    this.member(g.id)!.wear = readWear(h.wear);
     // the page was loaded again: it cannot go back into a running match
     for (const x of this.state.games.filter((x) => x.seats.includes(g!.id) && x.id !== h.g)) this.end(x.id, g.id, 'lost');
     for (const id of this.places.keys()) this.moved.add(id);
@@ -427,6 +439,7 @@ export class Host {
         return;
       case 'me': {
         me.name = this.called(cleanName(w.name), by);
+        me.wear = readWear(w.wear);
         if (!this.playing(by)) me.avatar = this.free(w.avatar, by);
         break;
       }
@@ -581,6 +594,7 @@ export class Host {
             id: `p${i + 1}`,
             displayName: m?.name ?? spare[0].toUpperCase() + spare.slice(1),
             avatar: m?.avatar ?? spare,
+            wear: m?.wear ?? [],
             team: x.team,
             kind: m ? 'human' : 'bot',
             ready: true,
@@ -696,12 +710,13 @@ export class Host {
     this.guests = [];
   }
 }
-export const hello = (key: string, name: string, avatar: AvatarId, g?: number): Hello => ({
+export const hello = (key: string, name: string, avatar: AvatarId, g?: number, wear: Wear = []): Hello => ({
   t: 'hi',
   v: PROTOCOL,
   key,
   name,
   avatar,
+  wear,
   ...(g === undefined ? {} : { g }),
 });
 

@@ -289,6 +289,28 @@ describe('a room', () => {
     expect(JSON.stringify(h.state)).toBe(before);
     expect(okGame({ g: 1, p: 0, k: { n: 0, head: 1, c: [[1, { t: 'down', k: 'explode' }]] }, a: [], s: 0, e: [] })).toBe(false);
   });
+  it('shows everyone what the others wear, in the village and in the match, and drops what does not exist', () => {
+    const a = phone(h, 1);
+    beat();
+    a.say({ t: 'me', name: 'G1', avatar: 'sreypov', wear: ['hat-gold', 'neck-red'] });
+    beat();
+    expect(h.state.members[1].wear).toEqual(['hat-gold', 'neck-red']);
+    expect(a.state.members[1].wear).toEqual(['hat-gold', 'neck-red']);
+    a.say({ t: 'me', name: 'G1', avatar: 'sreypov', wear: ['hat-gold', 'hat-palm'] });
+    beat();
+    expect(h.state.members[1].wear).toEqual(['hat-gold']);
+    for (const wear of [['<b>'], 'hat-gold', Array(99).fill('hat-gold'), undefined])
+      a.say({ t: 'me', name: 'X', avatar: 'sreypov', wear });
+    beat();
+    expect(h.state.members[1]).toMatchObject({ name: 'G1', wear: ['hat-gold'] });
+    a.say(ASK);
+    beat();
+    h.act({ t: 'yes', i: h.state.invites[0].id });
+    beat();
+    const g = h.state.games[0] ?? null;
+    if (g) expect(g.cfg.players.map((p) => p.wear).flat()).toEqual(['hat-gold']);
+    else expect(h.state.invites).toHaveLength(1);
+  });
 });
 describe('codes and names', () => {
   it('codes are five clear characters, alone or inside a link', () => {

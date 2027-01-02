@@ -31,7 +31,11 @@ Every game has its own place: the green, the pagoda, the school yard, the river 
 
 **The dance.** You arrive by a round table of fruit with villagers dancing romvong around it. Join in, and walk off whenever you like.
 
-**The menu.** The game opens with Play, Play online, Character and Settings. Press the logo to come back to it.
+**Coins and the shop.** Every finished game pays coins, and winning pays more. Spend them on hats, kramas, things for your back, trails and furniture, at the stall with the blue sign, with the coin button, or from the menu. Everything is kept on this device; there is no real money. Prices and pay are in `src/shop/goods.ts`.
+
+![The shop](docs/evidence/shop-desktop.jpg)
+
+**The menu.** The game opens with Play, Play online, Character, Shop and Settings. Press the logo to come back to it.
 
 **The house.** Climb the steps. Sit on the stool, bed or hammock, switch the lamp and fan, and press **Arrange the house** to add, move, turn (R) or put away furniture. It is remembered on your device.
 
@@ -77,6 +81,7 @@ Also inside: **King's Challenges** (Sdaech Chong; 2–6 people on one device, up
 | `src/games/<mode>/scene.ts`                        | How that game looks: staging, acting, camera                                                                                                                                                                                                   |
 | `src/games/core/loop.ts`                           | Turns display frames and key presses into fixed steps                                                                                                                                                                                          |
 | `src/scene/`                                       | Characters, pose clips, hand and foot IK, cloth, the courtyard, the director                                                                                                                                                                   |
+| `src/shop/`, `src/scene/wear.ts`                   | What the shop sells and what playing pays; the things themselves, made in code                                                                                                                                                                 |
 | `src/store/`, `src/audio/`, `src/ui/`, `src/i18n/` | Session and preferences, synthesized sound, interface, the two dictionaries                                                                                                                                                                    |
 | `src/tutorial/`, `public/voice/`, `tools/voice/`   | Tutorials and narrated lessons: the words, the recordings and how they were prepared                                                                                                                                                           |
 | `tools/`                                           | Generators for every mesh, plus the capture scripts                                                                                                                                                                                            |
@@ -98,6 +103,7 @@ npx tsx tests/browser/play.ts local sdaech-chong:challenges --party 6
 npx tsx tests/browser/crowd.ts 3 all            # three browsers in one room, every game
 npx tsx tests/browser/measure.ts                # payload and frame times
 npx tsx tools/thumbs.ts public/thumbs           # takes the game pictures again
+npx tsx tools/goodshots.ts public/goods         # takes the shop pictures again
 npx tsx tools/publish.ts                        # builds the web version and puts it online
 ```
 

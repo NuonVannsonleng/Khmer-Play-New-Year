@@ -11,6 +11,7 @@ import { Names } from './Games';
 import { HomeBar, MiniMap } from './Home';
 import { useHome } from '@/store/home';
 import { Icon, Knot } from './Icon';
+import { Purse } from './Shop';
 import { RoomButton } from './Room';
 import { useNet } from '@/net/online';
 import { useT } from './hooks';
@@ -121,7 +122,7 @@ function Guide() {
   const t = useT(),
     touch = useSession((s) => s.input === 'touch'),
     near = useSession((s) => s.near),
-    busy = useHome((s) => !!s.act || !!s.dance || s.upstairs),
+    busy = useHome((s) => !!s.act || !!s.dance || s.shop || s.upstairs),
     to = useSession((s) => s.guide),
     { walked, done } = usePrefs();
   if (near || busy || to || done.length > 1) return null;
@@ -236,7 +237,7 @@ export function Walk() {
   const t = useT(),
     { locale, sound, seats, done, set } = usePrefs(),
     near = useSession((s) => s.near),
-    lesson = useSession((s) => s.overlay?.kind === 'rules' || s.overlay?.kind === 'teach'),
+    lesson = useSession((s) => ['rules', 'teach', 'shop'].includes(s.overlay?.kind ?? '')),
     stage = useSession((s) => s.stage),
     touch = useSession((s) => s.input === 'touch'),
     pads = usePrefs((s) => s.pads === 'always'),
@@ -267,6 +268,7 @@ export function Walk() {
           </div>
         </button>
         <nav aria-label={t('nav.menu')} className="flex flex-none items-center gap-1.5">
+          <Purse />
           <button
             className="tool px-3 text-[15px] font-bold"
             lang={locale === 'en' ? 'km' : 'en'}

@@ -68,6 +68,25 @@ check(
 );
 await A.page.screenshot({ path: `${dir}/2-dance.png` });
 await B.page.evaluate(`${K}.director.village.dance(false)`);
+// something from the shop is seen by everyone
+await B.page.evaluate(`(() => {
+  const p = ${K}.prefs.getState();
+  p.set({ purse: { ...p.purse, coins: 500 } });
+  ${K}.session.overlay({ kind: 'shop' });
+})()`);
+await B.page.click('[data-good="hat-lotus"]');
+await B.page.click('[data-buy]');
+await B.page.keyboard.press('Escape');
+await wait(900);
+const hats = await Promise.all(
+  [A, C].map((x) => x.page.evaluate(`[...${K}.director.village.folk.values()].map((f) => [...f.actor.worn.keys()].join())`)),
+);
+check(
+  'a new hat is seen on the other phones',
+  (hats as string[][]).every((h) => h.filter((x) => x === 'hat-lotus').length === 1),
+  hats,
+);
+await A.page.screenshot({ path: `${dir}/2-hat.png` });
 // an invitation, declined by one and taken by the other
 await A.page.evaluate(`${K}.session.goTo('lort-antaek')`);
 await A.page.waitForFunction(`${K}.store.getState().near === 'lort-antaek'`);
@@ -91,6 +110,12 @@ await A.page.click('.net-card [data-start]');
 await B.page.waitForFunction(`${K}.store.getState().status === 'active'`, null, { timeout: 25000 });
 await wait(1200);
 check('the invitation is gone for the third person', (await C.page.locator('[data-yes]').count()) === 0);
+const inMatch = await A.page.evaluate(`(() => {
+  let n = 0;
+  ${K}.director.match.root.traverse((o) => o.name === 'hat-lotus' && n++);
+  return n;
+})()`);
+check('and in the match', inMatch === 1, inMatch);
 await A.page.screenshot({ path: `${dir}/5-match.png` });
 await B.page.screenshot({ path: `${dir}/5-match-phone.png` });
 // the connection breaks in the middle and comes back

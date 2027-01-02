@@ -18,6 +18,8 @@ import {
   type VariantId,
 } from '@/games/core/types';
 import type { Director } from '@/scene/director';
+import { earnCoins, type Gain, readWear, type Why } from '@/shop/goods';
+import { useShop, wearing } from './shop';
 import { type BadgeId, bestKey, usePrefs } from './prefs';
 
 export type Status = 'idle' | 'loading' | 'countdown' | 'active' | 'paused' | 'handoff' | 'result' | 'error';
@@ -31,6 +33,7 @@ export type Overlay =
   | { kind: 'games'; mode: GameModeId }
   | { kind: 'friend' }
   | { kind: 'map' }
+  | { kind: 'shop' }
   | { kind: 'room'; code?: string }
   | { kind: 'confirm'; what: 'exit' | 'restart' };
 /** What an online match needs from the room. */
@@ -61,6 +64,7 @@ interface SessionState {
   rounds: RoundResult[];
   newBest: boolean[];
   earned: BadgeId[];
+  /** coins from this match */ gains: Gain[];
   overlay: Overlay;
   hiddenPause: boolean;
   stage: 'boot' | 'ready' | 'error' | 'nowebgl' | 'lost';
@@ -86,6 +90,7 @@ export const useSession = create<SessionState>()(() => ({
   rounds: [],
   newBest: [],
   earned: [],
+  gains: [],
   overlay: null,
   hiddenPause: false,
   stage: 'boot',
@@ -105,7 +110,8 @@ let director: Director | null = null,
   tick = 0,
   roundStart = 0,
   opening = 0,
-  seat: Seat | null = null;
+  seat: Seat | null = null,
+  fromMenu = false;
 const COUNT = 0.62;
 /** the documented form comes first in every list, so it is the default */
 const first = (m: GameModeId) => MODES[m].variants[0];
@@ -137,6 +143,14 @@ function earn(list: BadgeId[]) {
   if (!fresh.length) return;
   p.set({ badges: [...p.badges, ...fresh] });
   set({ earned: [...get().earned, ...fresh] });
+  for (const b of fresh) pay('badge', b);
+}
+/** Coins go straight into the purse on this device. */
+function pay(why: Why, key?: string) {
+  const { purse, gain } = earnCoins(usePrefs.getState().purse, why, key);
+  if (!gain) return;
+  usePrefs.getState().set({ purse });
+  set({ gains: [...get().gains, gain] });
 }
 function settle(s: Sim) {
   const o = s.outcome();
@@ -161,6 +175,13 @@ function settle(s: Sim) {
   if (c.players.filter((x) => x.kind === 'human').length > 1) more.push('goodHost');
   if (done.length === MODE_IDS.length) more.push('allEight');
   earn(more);
+  if (!c.practice) {
+    pay('play');
+    if (!o.tie && o.winners.some((i) => human(s, i))) pay('win');
+    pay('first', c.mode);
+    if (newBest.some(Boolean)) pay('best');
+    if (c.players.filter((x) => x.kind === 'human').length > 1) pay('friend');
+  }
   if (director?.match?.net) seat?.over(o.tie ? -1 : c.players[o.winners[0]].team);
   set({ status: 'result', outcome: o, newBest, hud: { ...s.look() }, waiting: null, overlay: null, handoff: null });
   if (p.sound) audio.chime(o.winners.some((i) => human(s, i)));
@@ -212,6 +233,9 @@ export const directorHooks = {
     // you have arrived
     if (m && m === get().guide) session.guide(null);
   },
+  shop() {
+    session.overlay({ kind: 'shop' });
+  },
   moved() {
     if (!usePrefs.getState().walked) usePrefs.getState().set({ walked: true });
   },
@@ -251,6 +275,7 @@ export const session = {
   attach(d: Director | null) {
     director = d;
     d?.village.title(get().menu);
+    session.dress();
   },
   async preview(mode: GameModeId, variant: VariantId = first(mode)) {
     const d = director;
@@ -278,6 +303,10 @@ export const session = {
       set({ stage: 'error' });
     }
   },
+  /** Put on what was chosen in the shop, or what is being tried on. */
+  dress() {
+    director?.village.wear(wearing());
+  },
   /** The opening menu, over the dancing village. */
   menu(on: boolean) {
     if (get().menu !== on) set({ menu: on });
@@ -304,7 +333,7 @@ export const session = {
       matchId: `m${Date.now().toString(36)}`,
       mode: c.mode,
       variant: c.variant,
-      players: c.players.map((x) => ({ ...x, ready: true })),
+      players: c.players.map((x, i) => ({ ...x, ready: true, wear: i ? [] : readWear(p.purse.wear) })),
       difficulty: p.difficulty,
       assist: p.assist,
       practice: c.practice && MODES[c.mode].hasPractice && c.variant === 'main',
@@ -344,6 +373,7 @@ export const session = {
       rounds: [],
       newBest: [],
       earned: [],
+      gains: [],
       hud: null,
       handoff: null,
       hiddenPause: false,
@@ -467,6 +497,17 @@ export const session = {
     const s = get();
     if (o && s.screen === 'match') session.pause();
     set({ overlay: o });
+    if (o?.kind === 'shop' || s.overlay?.kind === 'shop') {
+      if (o?.kind === 'shop') {
+        fromMenu = s.menu;
+        session.menu(false);
+      }
+      useShop.setState({ trying: null, back: false });
+      director?.village.fit(o?.kind === 'shop');
+      session.dress();
+      // back to where the shop was opened
+      if (!o && fromMenu) session.menu(true);
+    }
     if (o?.kind === 'rules') void session.preview(o.mode, o.variant);
     else if (o?.kind === 'teach') void session.preview(o.mode, o.variant);
     else if (s.overlay?.kind === 'rules' || s.overlay?.kind === 'teach') {

@@ -14,6 +14,7 @@ import { NetCards, RoomPanel } from './Room';
 import { Menu } from './Menu';
 import { Setup } from './Setup';
 import { Teach } from './Teach';
+import { Shop } from './Shop';
 import { Walk } from './Walk';
 
 /** The 3D bundle arrives on its own, so the page and its menus are usable first. */
@@ -117,6 +118,7 @@ export function App() {
         <Teach key={`${overlay.mode}:${overlay.variant}`} mode={overlay.mode} variant={overlay.variant} done={overlay.then} />
       )}
       {overlay?.kind === 'settings' && <Settings />}
+      {overlay?.kind === 'shop' && <Shop />}
       {overlay?.kind === 'badges' && <Badges />}
       {overlay?.kind === 'setup' && (
         <Setup

@@ -139,6 +139,10 @@ export class Home {
       this.glow(n.item);
       houseStorage.write(this.items);
       audio.tap();
+    } else if (u === 'drum') {
+      audio.unlock();
+      audio.drum({ v: 0.9 });
+      me.play('wave', { fade: 0.1, restart: true });
     } else if (u) this.seat = n.item;
   }
   stand(w: Walker) {
@@ -199,7 +203,14 @@ export class Home {
     const h = this.held;
     if (!h || !this.spot.ok) return;
     const id = Math.max(0, ...this.items.map((i) => i.id)) + 1,
-      i: Item = { id, kind: h.kind, x: this.spot.x, z: this.spot.z, yaw: h.turn, ...(h.kind === 'lamp' ? { on: true } : {}) };
+      i: Item = {
+        id,
+        kind: h.kind,
+        x: this.spot.x,
+        z: this.spot.z,
+        yaw: h.turn,
+        ...(['lamp', 'lantern', 'tv'].includes(h.kind) ? { on: true } : {}),
+      };
     h.o.removeFromParent();
     this.held = null;
     this.items.push(i);
@@ -276,7 +287,15 @@ export class Home {
     else if (n) {
       const i = n.item,
         u = ITEMS[i.kind].use;
-      act = st.arranging ? 'home.lift' : u === 'light' ? (i.on ? 'home.off' : 'home.on') : 'home.sit';
+      act = st.arranging
+        ? 'home.lift'
+        : u === 'light'
+          ? i.on
+            ? 'home.off'
+            : 'home.on'
+          : u === 'drum'
+            ? 'home.drum'
+            : 'home.sit';
     }
     this.set({ act, upstairs: up, ok: !this.held || this.spot.ok, full: this.items.length >= MAX_ITEMS });
     // the lit altars

@@ -126,6 +126,7 @@ for (const size of [
           { kind: 'rules', mode: 'bos-angkunh', variant: 'main' },
           { kind: 'settings' },
           { kind: 'badges' },
+          { kind: 'shop' },
         ]) {
           await page.evaluate((v) => (window as unknown as Kp).khmerPlay.session.overlay(v), ov);
           await page.locator('dialog[open]').waitFor();
@@ -258,6 +259,12 @@ const menu = async (size: [number, number], locale: string, touch: boolean) => {
   await page.waitForTimeout(500);
   check((await list.nth(2).locator('img').getAttribute('src'))?.includes('rith'), `${name}: character chosen from the menu`);
   await list.nth(3).click();
+  check((await state(page)).overlay === 'shop', `${name}: the shop opens from the menu`);
+  await page.locator('[data-good="hat-palm"]').click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check((await page.locator('.menu').count()) === 1, `${name}: closing the shop goes back to the menu`);
+  await list.nth(4).click();
   check((await state(page)).overlay === 'settings', `${name}: settings open from the menu`);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(300);
@@ -318,6 +325,85 @@ jobs.menuDesk = () => menu([1280, 800], 'en', false);
 jobs.menuPhone = () => menu([390, 844], 'km', true);
 jobs.menuSmall = () => menu([360, 640], 'km', true);
 jobs.menuSide = () => menu([667, 375], 'km', true);
+/** Walk to the stall, try something, buy it, find it again after a reload, and put bought furniture in the house. */
+const shop = async (size: [number, number], locale: string, touch: boolean) => {
+  const o = await open(
+      b,
+      size,
+      { locale, done: ['lout-bav', 'pongrat'], purse: { coins: 260, owned: [], wear: [], paid: [] } },
+      { touch },
+    ),
+    { page } = o,
+    tag = `shop ${size.join('x')}`,
+    worn = () => page.evaluate(() => [...(window as any).khmerPlay.director.village.player.worn.keys()].join() as string),
+    purse = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('khmer-play')!).purse as { coins: number; owned: string[] }),
+    look = async (t: string) => {
+      const a = await audit(page);
+      check(
+        a.overflow <= 0 && !a.out.length && !a.small.length && !a.unnamed && !a.raw,
+        `${tag} ${t} ${a.out} ${a.small} ${a.raw || ''}`,
+      );
+    };
+  await ready(page);
+  await page.evaluate(() => {
+    const v = (window as any).khmerPlay.director.village;
+    v.walker.place(6.9, -2.2, 2.4);
+  });
+  await page.locator('[data-act]').waitFor({ timeout: 8000 });
+  await look('at the stall');
+  if (touch) await page.click('[data-act]');
+  else await page.keyboard.press('KeyE');
+  await page.locator('dialog[open] .shop-foot').waitFor();
+  check(await page.locator('[data-buy]').isDisabled(), `${tag} nothing chosen, nothing to buy`);
+  await page.click('[data-good="hat-lotus"]');
+  check((await worn()) === 'hat-lotus', `${tag} trying it on shows it`);
+  check(
+    await page.evaluate(() => {
+      const r = document.querySelector('[data-buy]')!.getBoundingClientRect();
+      return r.bottom <= innerHeight && r.height >= 48;
+    }),
+    `${tag} the buy button is on screen`,
+  );
+  await look('trying');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  check((await worn()) === '' && (await purse()).coins === 260, `${tag} trying costs nothing and is not kept`);
+  await page.click('[data-purse]');
+  await page.click('[data-good="hat-lotus"]');
+  await page.click('[data-buy]');
+  check((await purse()).coins === 110 && (await worn()) === 'hat-lotus', `${tag} buying takes the price`);
+  await page.click('[data-good="hat-gold"]');
+  check(await page.locator('[data-buy]').isDisabled(), `${tag} too dear cannot be bought`);
+  await page.locator('.shop-tab').nth(4).click();
+  await page.click('[data-good="home-lantern"]');
+  await page.click('[data-buy]');
+  check((await purse()).coins === 10 && (await worn()) === 'hat-lotus', `${tag} furniture is not worn`);
+  await look('bought');
+  await page.reload();
+  await ready(page);
+  check((await worn()) === 'hat-lotus' && (await purse()).owned.length === 2, `${tag} everything is still there after a reload`);
+  // upstairs in the house
+  await page.evaluate(() => {
+    const v = (window as any).khmerPlay.director.village;
+    v.walker.place(34.6, -20.6, Math.PI, 2.3);
+    v.home.arrange(true);
+  });
+  const up = await page.evaluate(() => (window as any).khmerPlay.director.village.walker.y as number);
+  if (up > 1) {
+    await page.locator('.shelf-item').last().waitFor();
+    check((await page.locator('.shelf-item').count()) === 11, `${tag} the shelf has the lantern too`);
+  } else check(false, `${tag} could not stand upstairs`);
+  await page.click('[data-purse]');
+  await page.click('[data-good="hat-lotus"]');
+  await page.click('[data-buy]');
+  check((await worn()) === '', `${tag} it can be taken off`);
+  return o;
+};
+jobs.shopDesk = () => shop([1280, 800], 'en', false);
+jobs.shopPhone = () => shop([390, 844], 'km', true);
+jobs.shopSmall = () => shop([360, 640], 'km', true);
+jobs.shopSide = () => shop([667, 375], 'en', true);
 jobs.keyboard = async () => {
   const o = await open(b),
     { page } = o;

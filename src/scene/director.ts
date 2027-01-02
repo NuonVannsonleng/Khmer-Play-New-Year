@@ -7,6 +7,8 @@ import type { KouhState } from '@/games/kouh-traloak/sim';
 import { audio } from '@/audio/engine';
 import type { BaseSim } from '@/games/core/base';
 import { NetLoop, type Packet } from '@/net/loop';
+import { readWear } from '@/shop/goods';
+import { dressUp } from './wear';
 import { Actor } from './actor';
 import { loadGlb } from './assets';
 import { disposeTree, EVERYONE, type CastId, type GameView, type Shot, type ViewFactory } from './view';
@@ -58,6 +60,7 @@ export interface DirectorHooks {
   reduced(): boolean;
   near(m: GameModeId | null): void;
   moved(): void;
+  shop(): void;
 }
 const textures = new THREE.TextureLoader(),
   portraits = new Map<string, THREE.Texture>();
@@ -108,6 +111,7 @@ export class Director {
       closer: (id) => loadGlb(this.body(id, false)),
       near: (m) => hooks.near(m),
       moved: () => hooks.moved(),
+      shop: () => hooks.shop(),
       reduced: () => hooks.reduced(),
     });
     scene.add(this.village.root);
@@ -185,10 +189,15 @@ export class Director {
       sim.dispose();
       return null;
     }
+    // everybody brings what they wear from the village; twins are dressed in the order they stand
+    const wears = cfg.players.filter((p) => p.wear?.length).map((p) => [p.avatar as string, readWear(p.wear)] as const);
     const make = async (id: CastId, hi: boolean) => {
       used.add(id);
+      const k = wears.findIndex((w) => w[0] === id),
+        wear = k < 0 ? null : wears.splice(k, 1)[0][1];
       const g = await loadGlb(this.body(id, hi));
       const a = new Actor(g, id);
+      if (wear) dressUp(a, wear);
       made.push(a);
       return a;
     };

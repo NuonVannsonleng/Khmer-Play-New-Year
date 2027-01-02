@@ -6,13 +6,13 @@ import { usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import type { CopyKey } from '@/i18n';
 import { Face } from './Dialog';
-import { Icon, Knot } from './Icon';
+import { Coin, Icon, Knot } from './Icon';
 import { useT } from './hooks';
 
 /** The first screen: the village dances behind it, and there is one big button. */
 export function Menu() {
   const t = useT(),
-    { locale, seats, met, set } = usePrefs(),
+    { locale, seats, met, purse, set } = usePrefs(),
     inside = useNet((s) => s.status === 'in'),
     covered = useSession((s) => !!s.overlay),
     play = useRef<HTMLButtonElement>(null);
@@ -56,6 +56,20 @@ export function Menu() {
             <span>
               {t('menu.who')}
               <span className="ml-2 font-medium text-soft">{t(`who.${seats[0].avatar}` as CopyKey)}</span>
+            </span>
+          </button>
+          <button
+            className="btn btn-line btn-lg"
+            onClick={() => {
+              audio.unlock();
+              session.overlay({ kind: 'shop' });
+            }}
+          >
+            <Icon n="bag" size={26} />
+            {t('shop.title')}
+            <span className="flex items-center gap-1 font-medium text-soft">
+              <Coin size={20} />
+              {purse.coins}
             </span>
           </button>
           <button className="btn btn-line btn-lg" onClick={() => session.overlay({ kind: 'settings' })}>

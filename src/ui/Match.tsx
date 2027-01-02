@@ -7,6 +7,7 @@ import { badgeKey, usePrefs } from '@/store/prefs';
 import { session, useSession } from '@/store/session';
 import { Beats } from './Beats';
 import { Dialog, Face } from './Dialog';
+import { Earned } from './Shop';
 import { Icon } from './Icon';
 import { Pads } from './Pads';
 import { say, useMedia, useT } from './hooks';
@@ -550,6 +551,7 @@ function Results() {
             </ul>
           </div>
         ))}
+        <Earned />
         {earned.map((b) => (
           <p key={b} className="flex items-center gap-2 font-medium">
             <span className="grid h-9 w-9 place-items-center rounded-full bg-gold text-ink">

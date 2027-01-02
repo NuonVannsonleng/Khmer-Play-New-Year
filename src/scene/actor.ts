@@ -87,6 +87,7 @@ export class Actor {
   private seed: number;
   private springsReady = false;
   wind = new V();
+  /** things from the shop, by name */ readonly worn = new Map<string, THREE.Object3D>();
 
   constructor(
     gltf: GLTF,
@@ -184,9 +185,16 @@ export class Actor {
     this.shown = k;
     const far = (k === 'far' && this.far.length > 0) || !this.close.length;
     this.group.visible = k !== 'none';
-    for (const m of this.close) m.visible = !far;
-    for (const m of this.far) m.visible = far;
+    for (const m of this.close) m.visible = !far && !(this.bare && m.name === 'krama');
+    for (const m of this.far) m.visible = far && !(this.bare && m.name === 'krama');
   }
+  /** Leave off the scarf someone always wears, to make room for another. */
+  strip(on: boolean) {
+    if (on === this.bare) return;
+    this.bare = on;
+    this.show(this.shown);
+  }
+  private bare = false;
   get pos() {
     return this.group.position;
   }

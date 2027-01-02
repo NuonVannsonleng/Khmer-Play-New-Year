@@ -32,6 +32,7 @@ const PATHS = {
   grid: 'M4.500 4.500h6v6h-6v-6ZM13.500 4.500h6v6h-6v-6ZM4.500 13.500h6v6h-6v-6ZM13.500 13.500h6v6h-6v-6Z',
   flame: 'M12 3.500c.5 3.500 5 5.500 5 10a5 5 0 0 1-10 0c0-2.200 1.200-3.300 2-4.800.6 1 1 1.600 1.800 2C11.500 8 11 6 12 3.500Z',
   sofa: 'M5 11V7.500A1.500 1.500 0 0 1 6.500 6h11A1.500 1.500 0 0 1 19 7.500V11M3.500 11.500a1.500 1.500 0 0 1 3 0V14h11v-2.500a1.500 1.500 0 0 1 3 0V17.500h-17v-6ZM5.500 17.500v2M18.500 17.500v2',
+  bag: 'M5.500 8.500h13l1 12h-15l1-12ZM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11',
   two: 'M8.500 5a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM3 19c0-3.300 2.300-5.500 5.500-5.500S14 15.700 14 19M15.500 6a2.600 2.600 0 1 1 0 5.200M16.500 13.700c2.700.3 4.500 2.300 4.500 5.300',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -50,6 +51,16 @@ export function Icon({ n, size = 22 }: { n: IconName; size?: number }) {
       focusable="false"
     >
       <path d={PATHS[n]} />
+    </svg>
+  );
+}
+/** One coin of the village. */
+export function Coin({ size = 24 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+      <circle cx="12" cy="12" r="10.500" fill="#f1c04a" stroke="#a8741a" strokeWidth="1.500" />
+      <circle cx="12" cy="12" r="7.800" fill="none" stroke="#c98f26" strokeWidth="1.100" />
+      <path d="M12 6.300l1.600 3.700 4 .400-3 2.700.900 3.900-3.500-2-3.500 2 .900-3.900-3-2.700 4-.400Z" fill="#a8741a" />
     </svg>
   );
 }

@@ -2,12 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameModeId } from '@/games/core/types';
 import type { CopyKey } from '@/i18n';
+import type { GoodId } from '@/shop/goods';
 import { usePrefs } from '@/store/prefs';
 import { useHome } from '@/store/home';
 import { type Spoken, VOICES } from '@/tutorial/voices';
 import { audio } from '@/audio/engine';
 import { getDirector, session, useSession } from '@/store/session';
-import { ITEM_KINDS } from '@/village/house';
+import { ITEM_KINDS, KIT_KINDS } from '@/village/house';
 import { BRIDGES, PATHS, PLACE_LIST, RIVER, riverAt } from '@/village/map';
 import { asset } from '@/url';
 import { Dialog } from './Dialog';
@@ -21,6 +22,7 @@ export function HomeBar() {
     h = useHome(),
     touch = useSession((s) => s.input === 'touch'),
     near = useSession((s) => s.near),
+    owned = usePrefs((s) => s.purse.owned),
     village = () => getDirector()?.village,
     km = usePrefs((s) => s.locale) === 'km',
     [wish, setWish] = useState(0),
@@ -72,15 +74,35 @@ export function HomeBar() {
         <section className="shelf hud-card pop" aria-label={t('home.arrange')}>
           <p className="px-1 text-[15px] font-semibold">{t(h.full ? 'home.full' : 'home.pick')}</p>
           <div className="shelf-row">
-            {ITEM_KINDS.map((k) => (
-              <button key={k} className="shelf-item" disabled={h.full} onClick={() => village()?.home.take(k)}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={asset(`/items/${k}.webp`)} alt="" width={96} height={96} />
-                <span>{t(`item.${k}` as CopyKey)}</span>
-              </button>
-            ))}
+            {ITEM_KINDS.filter((k) => (KIT_KINDS as readonly string[]).includes(k) || owned.includes(`home-${k}` as GoodId)).map(
+              (k) => (
+                <button key={k} className="shelf-item" disabled={h.full} onClick={() => village()?.home.take(k)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={asset((KIT_KINDS as readonly string[]).includes(k) ? `/items/${k}.webp` : `/goods/home-${k}.webp`)}
+                    alt=""
+                    width={96}
+                    height={96}
+                  />
+                  <span>{t(`item.${k}` as CopyKey)}</span>
+                </button>
+              ),
+            )}
           </div>
         </section>
+      )}
+      {h.shop && !h.act && !h.dance && (
+        <div className="home-btns">
+          <button data-act className="btn btn-main btn-xl" onClick={() => village()?.act()}>
+            <Icon n="bag" size={26} />
+            {t('shop.enter')}
+            {!touch && (
+              <kbd aria-hidden className="key key-on">
+                E
+              </kbd>
+            )}
+          </button>
+        </div>
       )}
       {h.dance && !h.act && !h.upstairs && (
         <div className="home-btns">

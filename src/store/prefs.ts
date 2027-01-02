@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { CopyKey } from '@/i18n/en';
 import type { Locale } from '@/i18n';
+import { freshPurse, type Purse, readPurse } from '@/shop/goods';
 import { AVATARS, type AvatarId, type Difficulty, type GameModeId, MODE_IDS, type VariantId } from '@/games/core/types';
 
 export const BADGES = [
@@ -37,6 +38,7 @@ export interface Saved {
   /** has picked a friend to walk around as */ met: boolean;
   /** first-time hints already followed */ walked: boolean;
   levels: { effects: number; ambience: number; voice: number };
+  /** coins, and what they bought */ purse: Purse;
 }
 /** Where preferences live. Swap this for an account-backed store without touching the interface. */
 export interface PrefStorage {
@@ -92,6 +94,7 @@ export const defaults = (): Saved => ({
   met: false,
   walked: false,
   levels: { effects: 1, ambience: 0.6, voice: 1 },
+  purse: freshPurse(),
 });
 const unit = (v: unknown, d: number) => (typeof v === 'number' && v >= 0 && v <= 1 ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? (v as T) : d);
@@ -120,6 +123,8 @@ export function parseSaved(raw: string | null): Saved {
       }))
     : d.seats;
   const lv = (o.levels && typeof o.levels === 'object' ? o.levels : {}) as Record<string, unknown>;
+  const badges = subset(o.badges, BADGES),
+    done = subset(o.done, MODE_IDS);
   return {
     version: 2,
     locale: oneOf(o.locale, ['en', 'km'] as const, d.locale),
@@ -129,9 +134,9 @@ export function parseSaved(raw: string | null): Saved {
     quality: oneOf(o.quality, ['auto', 'high', 'medium', 'low'] as const, 'auto'),
     pads: oneOf(o.pads, ['auto', 'always'] as const, 'auto'),
     offsetMs: typeof o.offsetMs === 'number' && Math.abs(o.offsetMs) <= 300 ? Math.round(o.offsetMs) : 0,
-    badges: subset(o.badges, BADGES),
+    badges,
     best,
-    done: subset(o.done, MODE_IDS),
+    done,
     seats: seats.length >= 2 ? seats : d.seats,
     difficulty: oneOf(o.difficulty, ['easy', 'normal', 'hard'] as const, 'normal'),
     assist: o.assist === true,
@@ -140,6 +145,7 @@ export function parseSaved(raw: string | null): Saved {
     met: o.met === true,
     walked: o.walked === true,
     levels: { effects: unit(lv.effects, 1), ambience: unit(lv.ambience, 0.6), voice: unit(lv.voice, 1) },
+    purse: readPurse(o.purse, done, badges),
   };
 }
 export const bestKey = (m: GameModeId, v: VariantId, d: Difficulty, assist: boolean) =>
@@ -175,6 +181,7 @@ const pick = (s: PrefsState): Saved => ({
   met: s.met,
   walked: s.walked,
   levels: s.levels,
+  purse: s.purse,
 });
 export const usePrefs = create<PrefsState>()((set, get) => ({
   ...defaults(),
@@ -188,6 +195,7 @@ export const usePrefs = create<PrefsState>()((set, get) => ({
     set(p);
     set({ persistent: storage.write(JSON.stringify(pick(get()))) });
   },
+  /** coins and everything bought stay: they are not records */
   wipe() {
     get().set({ badges: [], best: {}, done: [], practiced: [], taught: [] });
   },

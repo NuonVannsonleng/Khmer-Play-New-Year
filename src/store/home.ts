@@ -11,6 +11,7 @@ export interface HomeState {
   /** the carried thing fits here */ ok: boolean;
   full: boolean;
   /** the circle dance: you could join, or you are in it */ dance: 'can' | 'on' | null;
+  /** standing at the shop */ shop: boolean;
   /** a short wish after lighting incense */ wish: number;
 }
 export const useHome = create<HomeState>(() => ({
@@ -21,6 +22,7 @@ export const useHome = create<HomeState>(() => ({
   ok: false,
   full: false,
   dance: null,
+  shop: false,
   wish: 0,
 }));
 const KEY = 'khmer-play-house';

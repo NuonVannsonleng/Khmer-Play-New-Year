@@ -517,6 +517,15 @@ class AudioEngine {
       ] as const
     ).forEach(([k, d, v]) => this.tone(523 * k, 521 * k, d, v, 'sine', {}));
   }
+  /** Two coins meeting. */
+  coin() {
+    if (!this.ok()) return;
+    const t = this.ctx!.currentTime;
+    [1318, 1760, 2093].forEach((f, i) => {
+      this.tone(f, f * 0.998, 0.28, 0.13, 'sine', { at: t + i * 0.07 });
+      this.tone(f * 2.76, f * 2.75, 0.1, 0.04, 'sine', { at: t + i * 0.07 });
+    });
+  }
   chime(win: boolean) {
     if (!this.ok()) return;
     const t = this.ctx!.currentTime,

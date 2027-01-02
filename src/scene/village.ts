@@ -17,6 +17,10 @@ import { Home } from './home';
 import { Chhoung, groundRing, redWeave, Rope, seat, seedGeometry, shellGeo } from './props';
 import { TIERS } from './lod';
 import { type CastId, damp, disposeTree, EVERYONE, v3 } from './view';
+import type { Wear } from '@/shop/goods';
+import { useShop } from '@/store/shop';
+import { ShopStall } from './stall';
+import { dressUp, sample, Trails } from './wear';
 import { Romvong } from './romvong';
 import { Waypoint } from './waypoint';
 import type { World } from './world';
@@ -67,11 +71,13 @@ export interface VillageHooks {
   near(m: GameModeId | null): void;
   reduced(): boolean;
   moved(): void;
+  shop(): void;
 }
 /** someone walking here from another phone */
 interface Folk {
   name: string;
   avatar: AvatarId;
+  wear: Wear;
   on: boolean;
   actor: Actor | null;
   sprite: THREE.Sprite;
@@ -134,6 +140,10 @@ export class Village {
   readonly romvong: Romvong;
   /** the opening menu is up; where you stood before it */ private titled: { x: number; z: number; yaw: number } | null = null;
   /** the map point that leads to a game */ readonly point = new Waypoint();
+  /** the shop is open: you turn to the camera and stand still */ private fitting = false;
+  private clothes: Wear = [];
+  private readonly trails = new Trails();
+  private readonly stall = new ShopStall();
   private blocks: Solid[] = [];
   private places: Place[] = [];
   private arrow: THREE.Mesh;
@@ -154,7 +164,7 @@ export class Village {
     this.walker.place(SPAWN.x, SPAWN.z, SPAWN.yaw);
     this.home = new Home(world, () => this.solidify());
     this.romvong = new Romvong((id) => this.hooks.make(id, 'far'));
-    this.root.add(this.home.root, this.romvong.root);
+    this.root.add(this.home.root, this.romvong.root, this.trails.root, this.stall.root);
     this.arrow = new THREE.Mesh(
       new THREE.ConeGeometry(0.2, 0.36, 4).rotateX(Math.PI),
       new THREE.MeshBasicMaterial({ color: '#c83e37', toneMapped: false }),
@@ -193,15 +203,33 @@ export class Village {
     this.player = me;
     this.avatar = avatar;
     me.mood = 'grin';
+    dressUp(me, this.clothes);
     this.root.add(me.group);
     me.teleport(this.walker.x, this.walker.z, this.walker.yaw).idle(0);
     this.settled = this.hosts(avatar, t).catch((e) => console.error(e));
+  }
+  /** for tools/goodshots.ts */ readonly sample = sample;
+  /** What you have on. */
+  wear(w: Wear) {
+    this.clothes = w;
+    if (this.player) dressUp(this.player, w);
+  }
+  /** Stand still and turn to the camera, to look at yourself in the shop. */
+  fit(on: boolean) {
+    this.fitting = on;
+    if (!on) return;
+    if (this.home.seat) this.home.stand(this.walker);
+    this.home.arrange(false);
+    if (this.player) this.dance(false);
+    this.walker.goal = null;
+    this.heading = null;
   }
   /** resolves once every friend is at their game */ settled: Promise<void> = Promise.resolve();
   private async hosts(avatar: AvatarId, t: number) {
     const who = (m: GameModeId) => hostOf(m, avatar);
     await Promise.all([
       this.romvong.cast(avatar, who('chol-chhoung')),
+      this.stall.open(avatar, (id) => this.hooks.make(id, 'far')),
       ...SPOT_LIST.map(async (s) => {
         const old = this.places.find((p) => p.spot.mode === s.mode);
         if (old?.who === who(s.mode)) return;
@@ -215,7 +243,7 @@ export class Village {
     ]);
   }
   /** Show exactly these people. Models arrive one by one. */
-  people(list: { id: number; name: string; avatar: AvatarId; on: boolean }[]) {
+  people(list: { id: number; name: string; avatar: AvatarId; wear: Wear; on: boolean }[]) {
     for (const [id, f] of this.folk) {
       const m = list.find((x) => x.id === id);
       if (!m || m.avatar !== f.avatar) this.part(id);
@@ -224,6 +252,8 @@ export class Village {
       const f = this.folk.get(m.id);
       if (f) {
         f.on = m.on;
+        f.wear = m.wear;
+        if (f.actor) dressUp(f.actor, m.wear);
         if (f.name !== m.name) f.tag(m.name);
         continue;
       }
@@ -240,6 +270,7 @@ export class Village {
           if (this.folk.get(m.id) !== n) return a.dispose();
           n.actor = a;
           a.mood = 'grin';
+          dressUp(a, n.wear);
           a.show('none');
           n.sprite.visible = false;
           a.idle(0);
@@ -252,6 +283,7 @@ export class Village {
     const f = this.folk.get(id);
     if (!f) return;
     this.folk.delete(id);
+    this.trails.forget(f);
     f.actor?.dispose();
     f.sprite.removeFromParent();
     f.sprite.material.map?.dispose();
@@ -307,6 +339,7 @@ export class Village {
       a.lookAt = f.at.distanceTo(me) < 4 ? me.clone() : null;
       this.dress(a, f.avatar, f.at.x, f.at.y, f.at.z);
       a.update(dt);
+      this.trails.follow(f, f.wear, f.at, a.current === 'walk', dt);
       // the name stays readable from across the yard
       const d = Math.hypot(
           f.at.x - c.at.x - Math.sin(c.yaw) * c.dist * Math.cos(c.pitch),
@@ -332,6 +365,7 @@ export class Village {
     }
     const k = d > 8 && !e.sees(x, y + 0.9, z, 1.3) ? 'none' : d < near ? 'close' : 'far';
     a.show(k);
+    for (const m of a.worn.values()) m.visible = d < 32;
     return k;
   }
   private asked = new WeakSet<Actor>();
@@ -672,6 +706,7 @@ export class Village {
   }
   /** E, or the button that says what you can do here */
   act() {
+    if (useHome.getState().shop) return this.hooks.shop();
     if (this.player) this.home.press(this.walker, this.player);
   }
   /** Behind the opening menu you dance with everyone, and the picture drifts slowly round the table. */
@@ -756,6 +791,10 @@ export class Village {
       C.jump = false;
     }
     if (moving) this.heading = null;
+    if (this.fitting) {
+      const to = c.yaw + (useShop.getState().back ? Math.PI * 0.9 : -0.25);
+      w.yaw = wrap(w.yaw + wrap(to - w.yaw) * damp(reduced ? 60 : 7, dt));
+    }
     const free = !this.home.seat && !this.home.busy && !this.romvong.on,
       k = w.update(dt, free ? { x: sx * cy + sy * sn, z: -sx * sn + sy * cy } : { x: 0, z: 0 }),
       x = w.px + (w.x - w.px) * k,
@@ -853,8 +892,12 @@ export class Village {
       p.sign.rotation.y += wrap(cam - p.sign.rotation.y) * damp(6, dt);
       if (on) look = p.actor.joint('head', v3());
     }
-    if (!posed) a.lookAt = look;
+    if (!posed) a.lookAt = this.fitting && !useShop.getState().back ? this.lens(c) : look;
     a.update(dt);
+    this.trails.follow(a, this.clothes, a.pos, sp > 0.25 || this.romvong.on, this.fitting ? dt * 3 : dt);
+    this.trails.update(dt);
+    const shop = this.stall.update(dt, w, this.t, (q, id, px, pz) => this.dress(q, id, px, 0, pz)) && !near && !posed;
+    if (useHome.getState().shop !== shop) useHome.setState({ shop });
     this.romvong.update(dt, w, !near && !posed && !useHome.getState().act, (q, id, px, pz) => this.dress(q, id, px, 0, pz));
     this.friends(dt, head);
     // guides
@@ -878,8 +921,9 @@ export class Village {
     }
     const inside = indoors(w.x, w.y, w.z),
       up = upstairs(w.x, w.y, w.z),
-      pitch = up ? Math.max(c.pitch, 0.42) : c.pitch,
-      reach = Math.min(c.want, inside ? 4.9 : 9) * (narrow ? 1.18 : 1),
+      fit = this.fitting,
+      pitch = fit ? 0.1 : up ? Math.max(c.pitch, 0.42) : c.pitch,
+      reach = fit ? (narrow ? 2.8 : 3.3) : Math.min(c.want, inside ? 4.9 : 9) * (narrow ? 1.18 : 1),
       want = up
         ? reach
         : Math.min(
@@ -900,7 +944,7 @@ export class Village {
     c.dist += (want - c.dist) * damp(want < c.dist ? 14 : 3.5, dt);
     // a jump moves the picture less than climbing the steps does
     const base = groundAt(MAP_FLOORS, x, z, y + 0.05);
-    head.set(x, 1.28 + base + (y - base) * 0.45, z);
+    head.set(x, (fit ? 1.08 : 1.28) + base + (y - base) * 0.45, z);
     c.at.lerp(head, damp(reduced ? 60 : 12, dt));
     if (this.titled) {
       const t = reduced ? 0 : this.t;
@@ -914,8 +958,12 @@ export class Village {
     this.world.focusShadow(c.at.x - Math.sin(c.yaw) * 4, c.at.z - Math.cos(c.yaw) * 4, 13);
     this.world.lamps(c.at.x, c.at.z);
   }
+  private lens(c: Village['cam']) {
+    return v3(c.at.x + Math.sin(c.yaw) * c.dist, c.at.y + 0.3, c.at.z + Math.cos(c.yaw) * c.dist);
+  }
   dispose() {
     this.token++;
+    this.stall.close();
     this.home.dispose();
     this.point.dispose();
     this.romvong.dispose();

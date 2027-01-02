@@ -639,6 +639,100 @@ dialog[open] {
     line-height: 1.5;
     color: #ffe9a8;
   }
+  .tool.purse {
+    gap: 6px;
+    padding-inline: 10px 12px;
+    font-size: 18px;
+  }
+  .shop-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    gap: 5px;
+  }
+  .shop-tab {
+    min-height: 48px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 2px solid var(--line);
+    background: var(--panel);
+    font-size: 16px;
+    font-weight: 600;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  .shop-tab[aria-pressed='true'] {
+    border-color: var(--struct);
+    background: var(--struct);
+    color: var(--page);
+  }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .good {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 6px 6px 10px;
+    border-radius: 18px;
+    border: 3px solid var(--line);
+    background: var(--panel);
+    touch-action: manipulation;
+  }
+  .good[aria-pressed='true'] {
+    border-color: var(--color-terracotta);
+    background: var(--page);
+  }
+  .good img {
+    width: min(100%, 104px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .good img[data-dark] {
+    border-radius: 14px;
+    margin: 4px 0 6px;
+    background: #26324a;
+  }
+  .good-name {
+    flex: 1;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-align: center;
+  }
+  .good-price,
+  .good-own {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    font-size: 17px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .good-own {
+    font-size: 15px;
+  }
+  dialog:has(.shop-foot) > div:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: calc(100% - 65px);
+  }
+  .shop-foot {
+    position: sticky;
+    bottom: 0;
+    display: grid;
+    gap: 8px;
+    margin: auto -20px -32px;
+    padding: 10px 20px max(14px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--page);
+  }
   .shelf {
     width: min(760px, 100%);
     padding: 10px;

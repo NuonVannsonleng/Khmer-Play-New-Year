@@ -124,6 +124,15 @@ async function one(id: string) {
       r.s.every(Number.isFinite),
       `${tag} finished in ${((Date.now() - t0) / 1000).toFixed(0)}s, ${hand} handoffs, scores ${r.s}, winners ${r.w}, rounds ${r.rounds}, badges ${r.earned}, ${r.ms.toFixed(1)}ms`,
     );
+    const paid = await page.evaluate(() => {
+      const K = (window as any).khmerPlay;
+      return {
+        n: K.store.getState().gains.reduce((t: number, g: any) => t + g.n, 0),
+        purse: K.prefs.getState().purse.coins,
+        seen: document.querySelector('[data-earned]')?.textContent ?? '',
+      };
+    });
+    log(paid.n >= 10 && paid.purse >= 50 + paid.n && paid.seen.includes(`+${paid.n}`), `${tag} paid ${paid.n} coins`);
     const R = page.locator('.result-card');
     await R.locator('.btn-main').click();
     await page.waitForFunction(

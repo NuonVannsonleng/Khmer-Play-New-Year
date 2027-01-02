@@ -179,6 +179,7 @@ function Insets({ full }: { full: boolean }) {
     status = useSession((s) => s.status),
     rules = useSession((s) => s.overlay?.kind === 'rules'),
     teach = useSession((s) => s.overlay?.kind === 'teach'),
+    shop = useSession((s) => s.overlay?.kind === 'shop'),
     stage = useSession((s) => s.stage),
     input = useSession((s) => s.input),
     pads = usePrefs((s) => s.pads);
@@ -193,6 +194,12 @@ function Insets({ full }: { full: boolean }) {
       if (teach)
         return d.setInsets(
           h <= 480 ? { l: 0, r: Math.min(480, w * 0.6), t: 0, b: 0 } : { l: 0, r: 0, t: 64, b: Math.min(430, h * 0.5) },
+        );
+      if (shop)
+        return d.setInsets(
+          tall && w <= 760
+            ? { l: 0, r: 0, t: 56, b: h * 0.62 }
+            : { l: 0, r: h <= 480 ? Math.min(440, w * 0.56) : 480, t: 0, b: 0 },
         );
       if (!full || (screen === 'hub' && !rules)) return d.setInsets({ l: 0, r: 0, t: 0, b: 0 });
       if (rules)
@@ -212,7 +219,7 @@ function Insets({ full }: { full: boolean }) {
     f();
     window.addEventListener('resize', f);
     return () => window.removeEventListener('resize', f);
-  }, [full, rules, teach, scheme, screen, status, stage, input, pads]);
+  }, [full, rules, teach, shop, scheme, screen, status, stage, input, pads]);
   return <div ref={size} hidden />;
 }
 function Loading() {

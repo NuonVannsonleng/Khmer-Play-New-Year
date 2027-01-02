@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { audio } from '@/audio/engine';
 import { type AvatarId, isGirl } from '@/games/core/types';
 import { useHome } from '@/store/home';
 import { beatsAt, feet, freeSlot, hands, NPCS, npcSlot, REACH, spotAt, TABLE } from '@/village/romvong';
 import type { Walker } from '@/village/walk';
 import type { Actor } from './actor';
+import { col, join } from './paint';
 import { P, type Pose } from './pose';
 import { type CastId, EVERYONE, v3 } from './view';
 
@@ -49,23 +49,6 @@ export function romvongPose(p: Pose, slot: number, b: number, k: number) {
 }
 
 /* ---- the table ---- */
-const col = (g: THREE.BufferGeometry, c: string, c2?: string) => {
-  let q = g.index ? g.toNonIndexed() : g;
-  q = q.clone();
-  for (const n of Object.keys(q.attributes)) if (n !== 'position' && n !== 'normal') q.deleteAttribute(n);
-  const A = new THREE.Color(c),
-    B = new THREE.Color(c2 ?? c),
-    at = q.getAttribute('position'),
-    out = new Float32Array(at.count * 3),
-    box = new THREE.Box3().setFromBufferAttribute(at as THREE.BufferAttribute),
-    t = new THREE.Color();
-  for (let i = 0; i < at.count; i++) {
-    t.lerpColors(A, B, (at.getY(i) - box.min.y) / Math.max(1e-4, box.max.y - box.min.y));
-    out.set([t.r, t.g, t.b], i * 3);
-  }
-  q.setAttribute('color', new THREE.BufferAttribute(out, 3));
-  return q;
-};
 type Fruit = () => THREE.BufferGeometry[];
 const ball = (r: number, sy: number, a: string, b = a, w = 12, h = 8) =>
   col(new THREE.SphereGeometry(r, w, h).scale(1, sy, 1).translate(0, r * sy, 0), a, b);
@@ -248,9 +231,7 @@ export function fruitTable(light: boolean) {
     put('lotus', Math.cos(a + 0.78) * 0.79, 0.79, Math.sin(a + 0.78) * 0.79, a, 0.95);
   }
   put('pine', 0, 1.93, 0, 0, 1.35);
-  const geo = mergeGeometries(g)!;
-  g.forEach((q) => q.dispose());
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.04 }));
+  const m = new THREE.Mesh(join(g), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.52, metalness: 0.04 }));
   m.castShadow = m.receiveShadow = true;
   m.position.set(TABLE.x, 0, TABLE.z);
   m.name = 'fruit-table';
